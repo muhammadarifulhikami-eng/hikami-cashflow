@@ -477,28 +477,38 @@
     let pinBuffer = '';
     let isUnlocked = !state.pinEnabled;
 
-    function loadState() {
+    function isGuestMode() {
+      try { return sessionStorage.getItem('hc_guest') === '1'; } catch (e) { return false; }
+    }
+
+    function activeStorageKey() {
+      if (typeof sbUser !== 'undefined' && sbUser && sbUser.id) return 'hikami_cashflow_u_' + sbUser.id;
+      if (isGuestMode()) return 'hikami_cashflow_guest';
+      return null;
+    }
+
+    function resetInMemoryState() {
+      const keepTheme = state?.theme || 'light';
+      state = structuredClone(DEFAULT_STATE);
+      state.theme = keepTheme;
+      unreadNotifs = 0;
+      if (typeof updateNotifBadge === 'function') updateNotifBadge();
+    }
+
+    function loadStateForKey(key) {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!key) return structuredClone(DEFAULT_STATE);
+        const raw = localStorage.getItem(key);
         if (raw) {
           const parsed = JSON.parse(raw);
           return { ...structuredClone(DEFAULT_STATE), ...parsed };
         }
-        const legacyRaw = localStorage.getItem('hikami_cashflow_v1');
-        if (legacyRaw) {
-          const legacy = JSON.parse(legacyRaw);
-          const fresh = structuredClone(DEFAULT_STATE);
-          if (legacy.pinHash && legacy.pinSalt) {
-            fresh.pinEnabled = Boolean(legacy.pinEnabled);
-            fresh.pinHash = legacy.pinHash;
-            fresh.pinSalt = legacy.pinSalt;
-            fresh.pinLength = legacy.pinLength || 6;
-          }
-          if (legacy.theme) fresh.theme = legacy.theme;
-          return fresh;
-        }
       } catch (e) {}
       return structuredClone(DEFAULT_STATE);
+    }
+
+    function loadState() {
+      return loadStateForKey(isGuestMode() ? 'hikami_cashflow_guest' : null);
     }
 
     function generateSalt() {
@@ -588,7 +598,8 @@
 
     function saveState(skipCloud = false) {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        const key = activeStorageKey();
+        if (key) localStorage.setItem(key, JSON.stringify(state));
       } catch (e) {}
       if (!skipCloud) scheduleCloudPush();
     }
@@ -788,6 +799,21 @@
     async function syncWorkspaceFromCloud() {
       if (!sbClient || !sbUser) return;
       try {
+        const userKey = 'hikami_cashflow_u_' + sbUser.id;
+        state = loadStateForKey(userKey);
+        if (!localStorage.getItem(userKey)) {
+          try {
+            const oldRaw = localStorage.getItem(STORAGE_KEY);
+            if (oldRaw) {
+              const oldParsed = JSON.parse(oldRaw);
+              if (!oldParsed.cloudEmail || oldParsed.cloudEmail.toLowerCase() === (sbUser.email || '').toLowerCase()) {
+                state = { ...structuredClone(DEFAULT_STATE), ...oldParsed };
+              }
+              localStorage.removeItem(STORAGE_KEY);
+            }
+          } catch (e) {}
+        }
+
         const { data: wsId, error: rpcErr } = await sbClient.rpc('ensure_my_workspace', { default_name: 'Kas Hikami Cashflow' });
         if (rpcErr || !wsId) return;
         state.workspaceId = wsId;
@@ -952,14 +978,17 @@
       document.getElementById('cl-close-x').onclick = closeModal;
       document.getElementById('cl-sync-now').onclick = async () => { await syncWorkspaceFromCloud(); closeModal(); showToast('Data tersinkronisasi'); };
       document.getElementById('cl-logout').onclick = async () => {
+        if (sbChannel && sbClient) { try { sbClient.removeChannel(sbChannel); } catch (e) {} sbChannel = null; }
         if (sbClient) await sbClient.auth.signOut();
         sbUser = null;
-        state.workspaceId = '';
-        state.cloudEmail = '';
-        saveState(true);
+        try {
+          sessionStorage.removeItem('hc_guest');
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (e) {}
+        resetInMemoryState();
         updateCloudBadge();
         closeModal();
-        showToast('Berhasil keluar dari akun');
+        showToast('Berhasil keluar — data perangkat dikunci');
         render();
         showAuthOverlay('login');
       };
@@ -1368,7 +1397,7 @@
       destroyCharts();
       renderNav();
       const root = document.getElementById('app-content');
-      if (state.pinEnabled && !isUnlocked) {
+      if ((state.pinEnabled && !isUnlocked) || (!sbUser && !isGuestMode())) {
         if (root) root.innerHTML = '';
         return;
       }
@@ -3666,7 +3695,9 @@
     };
     document.getElementById('auth-guest-btn').onclick = () => {
       try { sessionStorage.setItem('hc_guest', '1'); } catch (e) {}
+      state = loadStateForKey('hikami_cashflow_guest');
       document.getElementById('auth-overlay').classList.add('hidden');
+      render();
     };
     document.getElementById('auth-main-form').onsubmit = async (e) => {
       e.preventDefault();
@@ -3701,6 +3732,8 @@
           showAuthOverlay('login');
           return;
         }
+        try { sessionStorage.removeItem('hc_guest'); } catch (e) {}
+        resetInMemoryState();
         document.getElementById('auth-overlay').classList.add('hidden');
         showToast('Akun terdaftar & data terenkripsi aktif!');
         await syncWorkspaceFromCloud();
@@ -3714,6 +3747,8 @@
           return;
         }
         sbUser = res.data?.user || null;
+        try { sessionStorage.removeItem('hc_guest'); } catch (e) {}
+        resetInMemoryState();
         document.getElementById('auth-overlay').classList.add('hidden');
         showToast('Berhasil masuk!');
         await syncWorkspaceFromCloud();
