@@ -43,15 +43,61 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
-    body { font-family: 'Inter', system-ui, sans-serif; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background-image:
+        radial-gradient(at 12% 8%, rgba(56, 189, 248, 0.16) 0px, transparent 48%),
+        radial-gradient(at 88% 14%, rgba(99, 102, 241, 0.14) 0px, transparent 45%),
+        radial-gradient(at 50% 92%, rgba(14, 165, 233, 0.12) 0px, transparent 50%);
+      background-attachment: fixed;
+    }
+    html.dark body {
+      background-image:
+        radial-gradient(at 15% 10%, rgba(14, 165, 233, 0.22) 0px, transparent 46%),
+        radial-gradient(at 85% 18%, rgba(99, 102, 241, 0.18) 0px, transparent 44%),
+        radial-gradient(at 50% 95%, rgba(6, 182, 212, 0.14) 0px, transparent 50%);
+    }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* iOS 27 Glassmorphism Surfaces */
+    #app-content .bg-white,
+    aside,
+    header,
+    #mobile-bottom-nav,
+    #modal-box {
+      background-color: rgba(255, 255, 255, 0.72) !important;
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border-color: rgba(255, 255, 255, 0.55) !important;
+      box-shadow: 0 10px 34px -12px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    }
+    html.dark #app-content .dark\:bg-navy-900,
+    html.dark aside,
+    html.dark header,
+    html.dark #mobile-bottom-nav,
+    html.dark #modal-box {
+      background-color: rgba(15, 23, 42, 0.62) !important;
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      border-color: rgba(255, 255, 255, 0.12) !important;
+      box-shadow: 0 14px 38px -14px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+    #app-content .rounded-2xl,
+    #modal-box {
+      border-radius: 22px !important;
+    }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    #print-report-sheet { display: none; }
+    @page { size: A4; margin: 14mm; }
     @media print {
-      .no-print { display: none !important; }
-      body { background: #ffffff !important; color: #0f172a !important; }
-      .print-card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; break-inside: avoid; }
+      .no-print, #pin-overlay, #toast-container, #mobile-bottom-nav, #modal-root, header, aside, #app-content { display: none !important; }
+      body { background: #ffffff !important; background-image: none !important; color: #0f172a !important; margin: 0 !important; padding: 0 !important; }
+      #print-report-sheet { display: block !important; width: 100% !important; color: #0f172a !important; font-size: 11px; line-height: 1.45; }
+      #print-report-sheet table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+      #print-report-sheet th, #print-report-sheet td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+      #print-report-sheet th { background: #f1f5f9 !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #print-report-sheet .pr-section { margin-top: 14px; break-inside: avoid; }
     }
   </style>
   <link rel="manifest" href="/manifest.json" />
@@ -208,11 +254,14 @@
   </nav>
 
   <!-- Modal Backdrop -->
-  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-navy-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-navy-950/60 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
     <div id="modal-box" class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl max-w-lg w-full p-5 md:p-6 my-8">
       <!-- Modal content injected by JS -->
     </div>
   </div>
+
+  <!-- Dedicated Clean A4 Print Sheet -->
+  <div id="print-report-sheet"></div>
 
   <script>
   (() => {
@@ -238,6 +287,7 @@
       investments: [],
       debts: [],
       fxRates: { IDR: 1, USD: 15800, SGD: 11800 },
+      appsScriptUrl: '',
       businessEntries: [],
       familyMembers: []
     };
@@ -787,6 +837,7 @@
       else if (tab === 'settings') root.innerHTML = renderSettings();
 
       bindViewEvents();
+      enhanceGlassSelects(root);
       if (window.lucide) lucide.createIcons();
       initChartsForTab(tab);
     }
@@ -959,13 +1010,15 @@
             <!-- Toolbar -->
             <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2 flex-1">
-                <input id="tx-search-input" type="text" value="${escapeHtml(window._txSearch || '')}" placeholder="Cari catatan atau kategori..." class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-xs w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
-                <select id="tx-type-filter" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-xs">
-                  <option value="all" ${filterType === 'all' ? 'selected' : ''}>Semua Tipe</option>
-                  <option value="income" ${filterType === 'income' ? 'selected' : ''}>Pemasukan</option>
-                  <option value="expense" ${filterType === 'expense' ? 'selected' : ''}>Pengeluaran</option>
-                  <option value="transfer" ${filterType === 'transfer' ? 'selected' : ''}>Transfer Akun</option>
-                </select>
+                <input id="tx-search-input" type="text" value="${escapeHtml(window._txSearch || '')}" placeholder="Cari catatan atau kategori..." class="px-3 py-2 rounded-xl border border-slate-200/70 dark:border-white/10 bg-white/60 dark:bg-navy-800/70 backdrop-blur text-xs w-full sm:w-52 focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+                <div class="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 dark:bg-navy-800/80 border border-slate-200/60 dark:border-white/10">
+                  ${[
+                    { k: 'all', l: 'Semua' },
+                    { k: 'income', l: 'Masuk' },
+                    { k: 'expense', l: 'Keluar' },
+                    { k: 'transfer', l: 'Transfer' }
+                  ].map(opt => `<button type="button" data-tx-filter="${opt.k}" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${filterType === opt.k ? 'bg-skybrand-500 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-navy-700/60'}">${opt.l}</button>`).join('')}
+                </div>
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" id="tx-csv-btn" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-navy-900 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-navy-800 text-xs font-semibold flex items-center gap-1.5">
@@ -1021,7 +1074,11 @@
               <button type="button" id="edit-budget-btn" class="text-xs font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Atur Limit</button>
             </div>
             <div class="space-y-3.5">
-              ${state.budgets.map(b => {
+              ${state.budgets.length === 0 ? `
+                <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-navy-800/60 border border-dashed border-slate-200 dark:border-slate-700 text-xs text-slate-500 dark:text-slate-400">
+                  Belum ada batas pengeluaran bulanan. Klik <strong>Atur Limit</strong> untuk membatasi pengeluaran per kategori (misal: Makanan, Transportasi).
+                </div>
+              ` : state.budgets.map(b => {
                 const spent = state.transactions.filter(t => t.type === 'expense' && t.category === b.category).reduce((s, t) => s + t.amount, 0);
                 const pct = Math.min(100, Math.round((spent / Math.max(1, b.limit)) * 100));
                 const over = spent > b.limit;
@@ -1443,15 +1500,26 @@
           </div>
 
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="font-bold text-navy-900 dark:text-white text-base">Keuangan Bersama (Keluarga / Pasangan)</h2>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Kelola peran akses kas rumah tangga dalam satu workspace</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Kirim undangan ke email teman melalui Google Spreadsheet &amp; Apps Script</p>
               </div>
-              <button type="button" id="add-member-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">+ Undang</button>
+              <div class="flex gap-2">
+                <button type="button" id="apps-script-guide-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Kode Apps Script</button>
+                <button type="button" id="add-member-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">+ Undang</button>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-navy-800/60 border border-slate-200/70 dark:border-white/10 space-y-2">
+              <label class="text-xs font-semibold text-navy-900 dark:text-slate-200 block">URL Google Apps Script Web App (/exec)</label>
+              <div class="flex gap-2">
+                <input id="apps-script-url-input" type="url" value="${escapeHtml(state.appsScriptUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 text-xs" />
+                <button type="button" id="save-apps-script-btn" class="px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-skybrand-500 text-white text-xs font-semibold shrink-0">Simpan URL</button>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Jika URL diisi, setiap undangan akan otomatis tercatat di Google Sheets &amp; mengirim email asli via Gmail Anda.</p>
             </div>
             <div class="space-y-2.5">
-              ${state.familyMembers.map(fm => `
+              ${state.familyMembers.length === 0 ? `<p class="text-xs text-slate-500 dark:text-slate-400">Belum ada anggota yang diundang.</p>` : state.familyMembers.map(fm => `
                 <div class="p-3 rounded-xl bg-slate-50 dark:bg-navy-800/70 border border-slate-100 dark:border-slate-700 flex items-center justify-between">
                   <div>
                     <p class="text-sm font-semibold text-navy-900 dark:text-white">${escapeHtml(fm.name)}</p>
@@ -1545,10 +1613,81 @@
       }
     }
 
+    function enhanceGlassSelects(container) {
+      if (!container) return;
+      container.querySelectorAll('select').forEach(sel => {
+        if (sel.dataset.glassEnhanced === '1') return;
+        sel.dataset.glassEnhanced = '1';
+        sel.classList.add('sr-only');
+        const wrap = document.createElement('div');
+        wrap.className = 'relative w-full';
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'w-full px-3 py-2 rounded-xl border border-slate-200/80 dark:border-white/15 bg-white/75 dark:bg-navy-800/80 backdrop-blur-md text-left text-sm flex items-center justify-between gap-2 text-navy-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-skybrand-400 transition';
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'truncate';
+        const syncLabel = () => {
+          const opt = sel.options[sel.selectedIndex];
+          labelSpan.textContent = opt ? opt.textContent : 'Pilih...';
+        };
+        syncLabel();
+        const chev = document.createElement('span');
+        chev.className = 'text-xs text-slate-400 shrink-0';
+        chev.textContent = '▾';
+        trigger.appendChild(labelSpan);
+        trigger.appendChild(chev);
+
+        const menu = document.createElement('div');
+        menu.className = 'hidden absolute left-0 right-0 mt-1.5 z-50 max-h-52 overflow-y-auto rounded-2xl border border-white/60 dark:border-white/15 bg-white/95 dark:bg-navy-900/95 backdrop-blur-2xl shadow-2xl p-1.5 space-y-0.5';
+
+        const buildOpts = () => {
+          menu.innerHTML = '';
+          Array.from(sel.options).forEach((opt, idx) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            const isSel = idx === sel.selectedIndex;
+            item.className = `w-full text-left px-3 py-2 rounded-xl text-xs font-medium flex items-center justify-between transition ${isSel ? 'bg-skybrand-500 text-white' : 'text-navy-900 dark:text-slate-100 hover:bg-skybrand-50 dark:hover:bg-white/10'}`;
+            item.innerHTML = `<span class="truncate">${escapeHtml(opt.textContent)}</span>${isSel ? '<span>✓</span>' : ''}`;
+            item.onclick = (e) => {
+              e.stopPropagation();
+              sel.selectedIndex = idx;
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+              syncLabel();
+              buildOpts();
+              menu.classList.add('hidden');
+            };
+            menu.appendChild(item);
+          });
+        };
+        buildOpts();
+
+        trigger.onclick = (e) => {
+          e.stopPropagation();
+          document.querySelectorAll('[data-glass-menu="1"]').forEach(m => { if (m !== menu) m.classList.add('hidden'); });
+          buildOpts();
+          menu.classList.toggle('hidden');
+        };
+        menu.dataset.glassMenu = '1';
+        sel.addEventListener('change', () => { syncLabel(); buildOpts(); });
+
+        wrap.appendChild(trigger);
+        wrap.appendChild(menu);
+      });
+    }
+
+    document.addEventListener('click', () => {
+      document.querySelectorAll('[data-glass-menu="1"]').forEach(m => m.classList.add('hidden'));
+    });
+
     // ==================== MODALS ====================
     function openModal(html) {
-      document.getElementById('modal-box').innerHTML = html;
+      const box = document.getElementById('modal-box');
+      box.innerHTML = html;
       document.getElementById('modal-root').classList.remove('hidden');
+      enhanceGlassSelects(box);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -1747,9 +1886,9 @@
           inp.setSelectionRange(inp.value.length, inp.value.length);
         };
       }
-      if (document.getElementById('tx-type-filter')) {
-        document.getElementById('tx-type-filter').onchange = (e) => { window._txType = e.target.value; render(); };
-      }
+      document.querySelectorAll('[data-tx-filter]').forEach(btn => {
+        btn.onclick = () => { window._txType = btn.dataset.txFilter; render(); };
+      });
       if (document.getElementById('tx-add-btn')) document.getElementById('tx-add-btn').onclick = () => openAddTransactionModal();
       document.querySelectorAll('[data-del-tx]').forEach(btn => {
         btn.onclick = () => deleteTransaction(btn.dataset.delTx);
@@ -1757,15 +1896,20 @@
 
       if (document.getElementById('edit-budget-btn')) {
         document.getElementById('edit-budget-btn').onclick = () => {
+          const rows = CATEGORIES_EXPENSE.map((cat, i) => {
+            const existing = state.budgets.find(b => b.category === cat);
+            return { cat, i, limit: existing ? existing.limit : 0 };
+          });
           openModal(`
-            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Atur Limit Budget Bulanan</h3>
-            <form id="budget-form" class="space-y-3 text-sm">
-              ${state.budgets.map((b, i) => `
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Atur Limit Budget Bulanan</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Tentukan batas pengeluaran maksimal per bulan untuk tiap kategori (isi <strong>0</strong> jika tanpa batas).</p>
+            <form id="budget-form" class="space-y-2.5 text-sm max-h-[55vh] overflow-y-auto pr-1">
+              ${rows.map(r => `
                 <div class="flex items-center justify-between gap-2">
-                  <label class="text-xs font-medium">${escapeHtml(b.category)}</label>
-                  <input name="b-${i}" type="number" value="${b.limit}" class="w-36 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-right" />
+                  <label class="text-xs font-medium text-navy-900 dark:text-slate-200">${escapeHtml(r.cat)}</label>
+                  <input name="b-${r.i}" type="number" min="0" step="any" value="${r.limit}" placeholder="0" class="w-36 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-right tabular-nums" />
                 </div>`).join('')}
-              <div class="flex justify-end gap-2 pt-2">
+              <div class="flex justify-end gap-2 pt-3">
                 <button type="button" id="b-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
                 <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
               </div>
@@ -1775,9 +1919,19 @@
           document.getElementById('budget-form').onsubmit = (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            state.budgets.forEach((b, i) => { b.limit = Number(fd.get(`b-${i}`)) || b.limit; });
+            const nextBudgets = [];
+            rows.forEach(r => {
+              const val = Math.max(0, Number(fd.get(`b-${r.i}`)) || 0);
+              if (val > 0) nextBudgets.push({ category: r.cat, limit: val });
+            });
+            state.budgets = nextBudgets;
             saveState();
             closeModal();
+            showToast('Limit budget bulanan disimpan');
+            render();
+          };
+        };
+      }
             showToast('Limit budget diperbarui');
             render();
           };
@@ -2041,19 +2195,51 @@
         btn.onclick = () => {
           const d = state.debts.find(x => x.id === btn.dataset.payDebt);
           if (!d) return;
-          const payAmt = Math.min(d.remainingAmount, d.installmentAmount);
-          if (payAmt <= 0) return showToast('Sudah lunas!', 'info');
-          d.remainingAmount -= payAmt;
-          addTransaction({
-            date: todayISO(),
-            type: d.kind === 'Hutang' ? 'expense' : 'income',
-            amount: payAmt,
-            category: d.kind === 'Hutang' ? 'Cicilan & Hutang' : 'Piutang Masuk',
-            accountId: d.accountId,
-            note: `${d.kind === 'Hutang' ? 'Bayar Cicilan' : 'Terima Piutang'}: ${d.name}`
-          });
-          showToast(`Pembayaran ${formatRp(payAmt)} dicatat & saldo kas terupdate!`);
-          render();
+          const defaultAmt = Math.min(d.remainingAmount, d.installmentAmount);
+          if (defaultAmt <= 0) return showToast('Sudah lunas!', 'info');
+          const isHutang = d.kind === 'Hutang';
+          const accOpts = state.accounts.map(a =>
+            `<option value="${a.id}" ${d.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${formatCurrency(a.balance, a.currency || 'IDR')})</option>`
+          ).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">${isHutang ? 'Bayar Cicilan Hutang' : 'Terima Pembayaran Piutang'}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">${escapeHtml(d.name)} · Sisa: <strong>${formatRp(d.remainingAmount)}</strong></p>
+            <form id="pay-debt-form" class="space-y-3 text-sm">
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">${isHutang ? 'Sumber Dana Pembayaran' : 'Masuk ke Akun / Rekening'}</label>
+                <div class="mt-1"><select name="accountId">${accOpts}</select></div>
+              </div>
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Nominal Pembayaran (Rp)</label>
+                <input name="amount" type="number" min="1" max="${d.remainingAmount}" step="any" value="${defaultAmt}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-bold tabular-nums" />
+              </div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="pd-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">${isHutang ? 'Bayar Sekarang' : 'Catat Terima'}</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('pd-cancel').onclick = closeModal;
+          document.getElementById('pay-debt-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const accId = String(fd.get('accountId') || d.accountId || state.accounts[0]?.id || '');
+            const payAmt = Math.min(d.remainingAmount, Math.max(0, Number(fd.get('amount')) || 0));
+            if (payAmt <= 0) return showToast('Nominal tidak valid', 'error');
+            d.remainingAmount = Math.max(0, d.remainingAmount - payAmt);
+            d.accountId = accId;
+            addTransaction({
+              date: todayISO(),
+              type: isHutang ? 'expense' : 'income',
+              amount: payAmt,
+              category: isHutang ? 'Cicilan & Hutang' : 'Piutang Masuk',
+              accountId: accId,
+              note: `${isHutang ? 'Bayar Cicilan' : 'Terima Piutang'}: ${d.name}`
+            });
+            closeModal();
+            showToast(`Pembayaran ${formatRp(payAmt)} dicatat!`);
+            render();
+          };
         };
       });
       document.querySelectorAll('[data-del-debt]').forEach(btn => {
@@ -2105,8 +2291,52 @@
           showToast('File Excel (.CSV) berhasil diunduh!');
         };
       }
+      function buildPrintReport() {
+        const m = computeMetrics();
+        const sheet = document.getElementById('print-report-sheet');
+        if (!sheet) return;
+        const txRows = state.transactions.slice(0, 30).map(t => {
+          const acc = state.accounts.find(a => a.id === t.accountId)?.name || '-';
+          const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '-';
+          return `<tr><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.type.toUpperCase())}</td><td>${escapeHtml(t.category)}</td><td>${escapeHtml(acc)}</td><td>${escapeHtml(t.note)}</td><td style="text-align:right;font-weight:700">${sign}${formatRp(t.amount)}</td></tr>`;
+        }).join('');
+        const accRows = state.accounts.map(a => `<tr><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.type)}</td><td>${escapeHtml(a.currency || 'IDR')}</td><td style="text-align:right;font-weight:700">${formatCurrency(a.balance, a.currency || 'IDR')}</td></tr>`).join('');
+        const debtRows = state.debts.map(d => `<tr><td>${escapeHtml(d.kind)}</td><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.counterparty)}</td><td>${escapeHtml(d.dueDate)}</td><td style="text-align:right">${formatRp(d.remainingAmount)}</td></tr>`).join('');
+        sheet.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+            <div>
+              <h1 style="font-size:18px;font-weight:800;margin:0;color:#0f172a;">HIKAMI CASHFLOW — LAPORAN KEUANGAN</h1>
+              <p style="margin:2px 0 0;color:#475569;font-size:11px;">Ringkasan Kekayaan, Arus Kas, Akun, Hutang &amp; Analisis Finansial</p>
+            </div>
+            <div style="text-align:right;font-size:10px;color:#475569;">
+              <div>Tanggal Cetak: <strong>${todayISO()}</strong></div>
+              <div>Skor Kesehatan: <strong>${m.healthScore}/100 (Grade ${m.grade})</strong></div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;">
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Kekayaan Bersih</div><div style="font-size:13px;font-weight:800;">${formatRp(m.netWorth)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Pemasukan</div><div style="font-size:13px;font-weight:800;color:#059669;">${formatRp(m.incomeTotal)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Pengeluaran</div><div style="font-size:13px;font-weight:800;color:#e11d48;">${formatRp(m.expensePure)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Sisa Hutang</div><div style="font-size:13px;font-weight:800;">${formatRp(m.totalDebt)}</div></div>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">1. Daftar Akun &amp; Saldo Likuid</h2>
+            <table><thead><tr><th>Nama Akun</th><th>Tipe</th><th>Mata Uang</th><th style="text-align:right">Saldo</th></tr></thead><tbody>${accRows || '<tr><td colspan="4">Belum ada akun</td></tr>'}</tbody></table>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">2. Catatan Hutang &amp; Piutang</h2>
+            <table><thead><tr><th>Jenis</th><th>Keterangan</th><th>Pihak Terkait</th><th>Jatuh Tempo</th><th style="text-align:right">Sisa</th></tr></thead><tbody>${debtRows || '<tr><td colspan="5">Tidak ada catatan hutang/piutang</td></tr>'}</tbody></table>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">3. Riwayat Transaksi (${Math.min(30, state.transactions.length)} Terbaru)</h2>
+            <table><thead><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Akun</th><th>Catatan</th><th style="text-align:right">Nominal</th></tr></thead><tbody>${txRows || '<tr><td colspan="6">Belum ada transaksi</td></tr>'}</tbody></table>
+          </div>
+        `;
+      }
+
       if (document.getElementById('export-pdf-btn')) {
         document.getElementById('export-pdf-btn').onclick = () => {
+          buildPrintReport();
           if (window.HikamiAndroid && typeof window.HikamiAndroid.printPage === 'function') {
             window.HikamiAndroid.printPage();
           } else {
@@ -2268,28 +2498,103 @@
           render();
         };
       }
+      if (document.getElementById('save-apps-script-btn')) {
+        document.getElementById('save-apps-script-btn').onclick = () => {
+          const val = String(document.getElementById('apps-script-url-input')?.value || '').trim();
+          if (val && !/^https:\/\/script\.google\.com\//.test(val)) {
+            return showToast('URL harus berawalan https://script.google.com/', 'error');
+          }
+          state.appsScriptUrl = val;
+          saveState();
+          showToast(val ? 'URL Apps Script disimpan' : 'URL Apps Script dihapus');
+        };
+      }
+      if (document.getElementById('apps-script-guide-btn')) {
+        document.getElementById('apps-script-guide-btn').onclick = () => {
+          const gsCode = `function doPost(e) {
+  var data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('Undangan') || ss.insertSheet('Undangan');
+  if (sheet.getLastRow() === 0) sheet.appendRow(['Waktu', 'Nama', 'Email', 'Akses', 'Status']);
+  MailApp.sendEmail({
+    to: data.email,
+    subject: 'Undangan Keuangan Bersama — Hikami Cashflow',
+    htmlBody: '<p>Halo <b>' + data.name + '</b>, Anda diundang ke Hikami Cashflow (Akses: ' + data.access + ').</p><p><a href="' + (data.appUrl || 'https://hikami-cashflow.vercel.app/') + '">Buka Aplikasi</a></p>'
+  });
+  sheet.appendRow([new Date().toISOString(), data.name, data.email, data.access, 'Terkirim']);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}`;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-2">Setup Email Undangan via Google Sheets + Apps Script</h3>
+            <ol class="text-xs text-slate-600 dark:text-slate-300 space-y-1 mb-3 list-decimal pl-4">
+              <li>Buat Google Sheets baru → menu <strong>Extensions → Apps Script</strong>.</li>
+              <li>Tempel kode berikut → klik <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+              <li>Salin URL <code>/exec</code> lalu tempel di kolom URL Apps Script pada Pengaturan.</li>
+            </ol>
+            <textarea id="gs-code-box" readonly rows="8" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-mono text-[11px]">${escapeHtml(gsCode)}</textarea>
+            <div class="flex justify-end gap-2 mt-3">
+              <button type="button" id="gs-close" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Tutup</button>
+              <button type="button" id="gs-copy" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Salin Kode</button>
+            </div>
+          `);
+          document.getElementById('gs-close').onclick = closeModal;
+          document.getElementById('gs-copy').onclick = () => {
+            navigator.clipboard?.writeText(gsCode).then(() => showToast('Kode Apps Script disalin')).catch(() => {});
+          };
+        };
+      }
       if (document.getElementById('add-member-btn')) {
         document.getElementById('add-member-btn').onclick = () => {
           openModal(`
             <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Undang Anggota Kas Bersama</h3>
             <form id="fam-form" class="space-y-3 text-sm">
               <input name="name" required placeholder="Nama Anggota" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
-              <input name="email" type="email" required placeholder="Email" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="email" type="email" required placeholder="Email Tujuan" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
               <select name="access" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
                 <option value="Catat & Lihat">Catat & Lihat</option><option value="Hanya Lihat">Hanya Lihat</option><option value="Penuh">Penuh</option>
               </select>
               <div class="flex justify-end gap-2">
                 <button type="button" id="fm-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
-                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Tambah</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Kirim Undangan</button>
               </div>
             </form>
           `);
           document.getElementById('fm-cancel').onclick = closeModal;
-          document.getElementById('fam-form').onsubmit = (e) => {
+          document.getElementById('fam-form').onsubmit = async (e) => {
             e.preventDefault();
             const fd = new FormData(e.target);
-            state.familyMembers.push({ id: 'fam-' + Date.now(), name: fd.get('name'), email: fd.get('email'), role: 'Anggota', access: fd.get('access') });
-            saveState(); closeModal(); showToast('Anggota kas bersama ditambahkan'); render();
+            const member = {
+              id: 'fam-' + Date.now(),
+              name: String(fd.get('name') || '').trim(),
+              email: String(fd.get('email') || '').trim(),
+              role: 'Anggota',
+              access: String(fd.get('access') || 'Catat & Lihat')
+            };
+            state.familyMembers.push(member);
+            saveState();
+            closeModal();
+            if (state.appsScriptUrl) {
+              try {
+                await fetch(state.appsScriptUrl, {
+                  method: 'POST',
+                  mode: 'no-cors',
+                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                  body: JSON.stringify({
+                    name: member.name,
+                    email: member.email,
+                    access: member.access,
+                    invitedAt: new Date().toISOString(),
+                    appUrl: 'https://hikami-cashflow.vercel.app/'
+                  })
+                });
+                showToast(`Undangan dikirim ke ${member.email} via Apps Script`);
+              } catch (err) {
+                showToast('Anggota disimpan, gagal kirim ke Apps Script', 'error');
+              }
+            } else {
+              showToast('Anggota disimpan. Isi URL Apps Script di Pengaturan agar email terkirim otomatis.', 'info');
+            }
+            render();
           };
         };
       }
