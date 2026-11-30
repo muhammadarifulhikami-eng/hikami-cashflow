@@ -154,6 +154,12 @@
             <span class="hidden sm:inline theme-label">Mode Malam</span>
           </button>
 
+          <!-- Guide Button -->
+          <button type="button" id="header-guide-btn" title="Panduan Penggunaan" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-800 hover:bg-skybrand-50 dark:hover:bg-navy-700 text-xs font-medium text-navy-900 dark:text-slate-200 transition">
+            <i data-lucide="book-open" class="w-4 h-4 text-skybrand-500"></i>
+            <span class="hidden sm:inline">Panduan</span>
+          </button>
+
           <!-- Lock Button -->
           <button type="button" id="header-lock-btn" title="Kunci Aplikasi (PIN)" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-800 hover:bg-skybrand-50 dark:hover:bg-navy-700 text-navy-900 dark:text-slate-200 transition">
             <i data-lucide="lock" class="w-4 h-4 text-skybrand-500"></i>
@@ -213,7 +219,7 @@
     'use strict';
 
     // ==================== STORAGE & DEFAULT DATA ====================
-    const STORAGE_KEY = 'hikami_cashflow_v1';
+    const STORAGE_KEY = 'hikami_cashflow_v2';
 
     const DEFAULT_STATE = {
       theme: 'light',
@@ -223,64 +229,17 @@
       pinSalt: '',
       activeTab: 'dashboard',
       accounts: [
-        { id: 'acc-bca', name: 'Bank BCA', type: 'Bank', balance: 24500000, color: '#0284c7' },
-        { id: 'acc-mandiri', name: 'Bank Mandiri', type: 'Bank', balance: 15800000, color: '#1e3a8a' },
-        { id: 'acc-seabank', name: 'SeaBank', type: 'Bank', balance: 8250000, color: '#0ea5e9' },
-        { id: 'acc-gopay', name: 'GoPay', type: 'E-Wallet', balance: 1450000, color: '#38bdf8' },
-        { id: 'acc-cash', name: 'Dompet Tunai', type: 'Cash', balance: 680000, color: '#64748b' }
+        { id: 'acc-cash', name: 'Dompet Tunai', type: 'Cash', balance: 0, color: '#0ea5e9' }
       ],
-      transactions: [
-        { id: 'tx-1', date: '2026-11-28', type: 'income', amount: 12500000, category: 'Gaji & Honor', accountId: 'acc-mandiri', toAccountId: null, note: 'Gaji Bulanan November' },
-        { id: 'tx-2', date: '2026-11-28', type: 'income', amount: 1400000, category: 'Usaha Sampingan', accountId: 'acc-seabank', toAccountId: null, note: 'Profit Penjualan Gadget' },
-        { id: 'tx-3', date: '2026-11-27', type: 'expense', amount: 425000, category: 'Tagihan & Utilitas', accountId: 'acc-bca', toAccountId: null, note: 'WiFi Biznet Home' },
-        { id: 'tx-4', date: '2026-11-26', type: 'expense', amount: 185000, category: 'Makanan & Minuman', accountId: 'acc-gopay', toAccountId: null, note: 'Kopi & Makan Siang' },
-        { id: 'tx-5', date: '2026-11-25', type: 'expense', amount: 3000000, category: 'Investasi', accountId: 'acc-bca', toAccountId: null, note: 'Top Up Reksadana Bibit' },
-        { id: 'tx-6', date: '2026-11-23', type: 'transfer', amount: 1000000, category: 'Transfer', accountId: 'acc-bca', toAccountId: 'acc-gopay', note: 'Top up saldo GoPay' },
-        { id: 'tx-7', date: '2026-11-20', type: 'expense', amount: 1250000, category: 'Belanja & Kebutuhan', accountId: 'acc-mandiri', toAccountId: null, note: 'Belanja Bulanan Rumah' },
-        { id: 'tx-8', date: '2026-11-18', type: 'expense', amount: 450000, category: 'Transportasi', accountId: 'acc-gopay', toAccountId: null, note: 'Bensin & Tol' },
-        { id: 'tx-9', date: '2026-11-15', type: 'expense', amount: 390000, category: 'Hiburan & Langganan', accountId: 'acc-bca', toAccountId: null, note: 'Spotify, Netflix & iCloud' }
-      ],
-      budgets: [
-        { category: 'Makanan & Minuman', limit: 2500000 },
-        { category: 'Transportasi', limit: 1000000 },
-        { category: 'Belanja & Kebutuhan', limit: 2000000 },
-        { category: 'Tagihan & Utilitas', limit: 1500000 },
-        { category: 'Hiburan & Langganan', limit: 600000 }
-      ],
-      bills: [
-        { id: 'bill-1', name: 'WiFi Biznet', amount: 425000, dueDate: '2026-12-01', cycle: 'Bulanan', accountId: 'acc-bca', category: 'Tagihan & Utilitas' },
-        { id: 'bill-2', name: 'Listrik PLN Token', amount: 550000, dueDate: '2026-12-03', cycle: 'Bulanan', accountId: 'acc-bca', category: 'Tagihan & Utilitas' },
-        { id: 'bill-3', name: 'Spotify & Netflix Family', amount: 245000, dueDate: '2026-12-10', cycle: 'Bulanan', accountId: 'acc-gopay', category: 'Hiburan & Langganan' },
-        { id: 'bill-4', name: 'Iuran Keamanan & Sampah', amount: 150000, dueDate: '2026-12-15', cycle: 'Bulanan', accountId: 'acc-cash', category: 'Tagihan & Utilitas' }
-      ],
-      assets: [
-        { id: 'ast-1', name: 'Servis Rutin Motor', assetName: 'Honda PCX 160', dueDate: '2026-12-02', estimatedCost: 350000, saved: 350000, type: 'Perawatan' },
-        { id: 'ast-2', name: 'Pajak STNK Tahunan', assetName: 'Honda PCX 160', dueDate: '2027-03-15', estimatedCost: 480000, saved: 240000, type: 'Pajak' },
-        { id: 'ast-3', name: 'Dana Darurat (6x Pengeluaran)', assetName: 'Sinking Fund Utama', dueDate: '2027-06-01', estimatedCost: 35000000, saved: 24000000, type: 'Sinking Fund' },
-        { id: 'ast-4', name: 'Renovasi Ruang Kerja', assetName: 'Properti', dueDate: '2027-08-01', estimatedCost: 12000000, saved: 4500000, type: 'Sinking Fund' }
-      ],
-      investments: [
-        { id: 'inv-1', name: 'Reksa Dana Pasar Uang (Bibit)', category: 'Reksa Dana', currentValue: 18500000, targetValue: 25000000 },
-        { id: 'inv-2', name: 'Saham Blue Chip (BBCA, TLKM)', category: 'Saham', currentValue: 14200000, targetValue: 20000000 },
-        { id: 'inv-3', name: 'Emas Antam / Digital', category: 'Emas', currentValue: 9800000, targetValue: 15000000 },
-        { id: 'inv-4', name: 'SBN Ritel (ORI026)', category: 'SBN', currentValue: 10000000, targetValue: 15000000 },
-        { id: 'inv-5', name: 'Bitcoin & ETH (DCA)', category: 'Crypto', currentValue: 4500000, targetValue: 10000000 }
-      ],
-      debts: [
-        { id: 'dbt-1', kind: 'Hutang', name: 'Cicilan KPR / Apartemen', counterparty: 'Bank Mandiri', totalAmount: 180000000, remainingAmount: 47500000, installmentAmount: 3200000, dueDate: '2026-12-05', accountId: 'acc-mandiri' },
-        { id: 'dbt-2', kind: 'Hutang', name: 'Cicilan MacBook Kerja 0%', counterparty: 'Tokopedia Card', totalAmount: 12000000, remainingAmount: 4000000, installmentAmount: 1000000, dueDate: '2026-12-12', accountId: 'acc-bca' },
-        { id: 'dbt-3', kind: 'Piutang', name: 'Pinjaman Rekan Bisnis', counterparty: 'Rizky Pratama', totalAmount: 5000000, remainingAmount: 2500000, installmentAmount: 1250000, dueDate: '2026-12-04', accountId: 'acc-seabank' }
-      ],
+      transactions: [],
+      budgets: [],
+      bills: [],
+      assets: [],
+      investments: [],
+      debts: [],
       fxRates: { IDR: 1, USD: 15800, SGD: 11800 },
-      businessEntries: [
-        { id: 'biz-1', date: '2026-11-28', kind: 'omzet', item: 'Penjualan Smartphone Second (2 unit)', amount: 6800000 },
-        { id: 'biz-2', date: '2026-11-28', kind: 'hpp', item: 'Modal Kulakan Unit & Aksesoris', amount: 5200000 },
-        { id: 'biz-3', date: '2026-11-26', kind: 'ops', item: 'Biaya Packing, Ongkir & Iklan', amount: 200000 }
-      ],
-      familyMembers: [
-        { id: 'fam-1', name: 'Ariful Hikami', role: 'Admin / Pemilik', email: 'hikami@cashflow.id', access: 'Penuh' },
-        { id: 'fam-2', name: 'Pasangan (Segera Hadir / Preview)', role: 'Editor Kas Bersama', email: 'pasangan@cashflow.id', access: 'Catat & Lihat' }
-      ]
+      businessEntries: [],
+      familyMembers: []
     };
 
     const CATEGORIES_EXPENSE = [
@@ -301,6 +260,19 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           return { ...structuredClone(DEFAULT_STATE), ...parsed };
+        }
+        const legacyRaw = localStorage.getItem('hikami_cashflow_v1');
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          const fresh = structuredClone(DEFAULT_STATE);
+          if (legacy.pinHash && legacy.pinSalt) {
+            fresh.pinEnabled = Boolean(legacy.pinEnabled);
+            fresh.pinHash = legacy.pinHash;
+            fresh.pinSalt = legacy.pinSalt;
+            fresh.pinLength = legacy.pinLength || 6;
+          }
+          if (legacy.theme) fresh.theme = legacy.theme;
+          return fresh;
         }
       } catch (e) {}
       return structuredClone(DEFAULT_STATE);
@@ -847,6 +819,16 @@
           </div>
           <div id="dash-smart-preview" class="hidden mt-2.5 text-xs bg-white/10 rounded-xl px-3 py-2 text-skybrand-100"></div>
         </section>
+
+        ${(state.transactions.length === 0 && state.debts.length === 0) ? `
+          <div class="bg-skybrand-50 dark:bg-skybrand-900/20 border border-skybrand-200 dark:border-skybrand-700/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-bold text-navy-900 dark:text-white">Mulai Mengelola Keuangan Anda</p>
+              <p class="text-xs text-slate-600 dark:text-slate-300 mt-0.5">1) Atur saldo awal di <strong>Multi-Akun</strong>, 2) Catat transaksi atau kredit di <strong>AI Smart Input</strong> di atas, 3) Aktifkan <strong>PIN 6-digit</strong> di Pengaturan.</p>
+            </div>
+            <button type="button" id="dash-open-guide" class="px-3.5 py-2 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white text-xs font-semibold shrink-0">Buka Panduan Lengkap</button>
+          </div>
+        ` : ''}
 
         <!-- KPI Cards -->
         <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1455,7 +1437,7 @@
                 <button type="button" id="export-json-btn" class="px-3 py-1.5 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Backup JSON</button>
                 <button type="button" id="import-json-btn" class="px-3 py-1.5 rounded-xl border border-emerald-500 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">Restore JSON</button>
                 <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
-                <button type="button" id="reset-demo-btn" class="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-xs font-semibold">Reset Demo</button>
+                <button type="button" id="reset-demo-btn" class="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-xs font-semibold">Reset Data</button>
               </div>
             </div>
           </div>
@@ -1688,6 +1670,10 @@
       document.querySelectorAll('[data-nav]').forEach(btn => {
         btn.onclick = () => setTab(btn.dataset.nav);
       });
+
+      if (document.getElementById('dash-open-guide')) {
+        document.getElementById('dash-open-guide').onclick = openGuideModal;
+      }
 
       // Dashboard Smart Input
       const smartInput = document.getElementById('dash-smart-input');
@@ -2268,10 +2254,17 @@
       }
       if (document.getElementById('reset-demo-btn')) {
         document.getElementById('reset-demo-btn').onclick = () => {
-          state = structuredClone(DEFAULT_STATE);
+          const keepPin = {
+            pinEnabled: state.pinEnabled,
+            pinHash: state.pinHash,
+            pinSalt: state.pinSalt,
+            pinLength: state.pinLength,
+            theme: state.theme
+          };
+          state = { ...structuredClone(DEFAULT_STATE), ...keepPin };
           saveState();
           applyTheme();
-          showToast('Data demo berhasil dimuat ulang');
+          showToast('Semua data berhasil dikosongkan');
           render();
         };
       }
@@ -2537,6 +2530,41 @@
       updatePrivacyUI();
       render();
     };
+    function openGuideModal() {
+      const items = [
+        { title: '1. Dashboard & AI Smart Input', desc: 'Ketik transaksi dengan bahasa natural, misal: "Kopi 25rb pakai Dompet Tunai", "Gaji 10jt masuk BCA". Untuk kredit/cicilan/hutang, ketik misal: "pembelian hp via kredit harga 2,5 juta tenor 1 bulan tempo 25 desember" — otomatis masuk ke Hutang & Piutang!' },
+        { title: '2. Transaksi & Budget', desc: 'Catat pemasukan, pengeluaran, atau transfer manual, atur batas budget bulanan per kategori, scan struk, atau import mutasi rekening (.CSV).' },
+        { title: '3. Multi-Akun (Edit Saldo Manual)', desc: 'Tambahkan rekening Bank, E-Wallet, atau Tunai. Klik "Edit Saldo" pada kartu akun kapan saja untuk menyamakan saldo dengan rekening asli Anda.' },
+        { title: '4. Tagihan & Rutin', desc: 'Catat tagihan bulanan (WiFi, listrik, langganan). Klik "Bayar" untuk mencatat pengeluaran otomatis, atau "Pengingat .ICS" untuk menyimpannya ke kalender HP.' },
+        { title: '5. Aset & Sinking Fund', desc: 'Pantau dana darurat, target tabungan, atau biaya perawatan/pajak aset agar siap sebelum jatuh tempo.' },
+        { title: '6. Portofolio Investasi', desc: 'Catat nilai investasi (Reksa Dana, Saham, Emas, SBN, Crypto) beserta target nilainya untuk memantau kekayaan bersih.' },
+        { title: '7. Hutang & Piutang', desc: 'Catat cicilan, kartu kredit, PayLater, atau piutang teman lengkap dengan tenor dan tanggal jatuh tempo.' },
+        { title: '8. Laporan, AI Analisis & Bisnis Sampingan', desc: 'Lihat grafik arus kas, proyeksi FIRE, hitung omzet/HPP/profit bisnis sampingan, serta export laporan ke Excel (.CSV) atau PDF.' },
+        { title: '9. Pengaturan, PIN 6-Digit & Backup', desc: 'Aktifkan kunci PIN 6-digit terenkripsi SHA-256 (bisa diketik lewat keyboard laptop/HP). Gunakan "Backup JSON" & "Restore JSON" untuk memindahkan data antar perangkat.' }
+      ];
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">Panduan Penggunaan Hikami Cashflow</h3>
+          <button type="button" id="guide-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+        </div>
+        <div class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1 text-xs">
+          ${items.map(it => `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-navy-800/80 border border-slate-100 dark:border-slate-700/60">
+              <p class="font-bold text-navy-900 dark:text-white mb-1">${it.title}</p>
+              <p class="text-slate-600 dark:text-slate-300 leading-relaxed">${it.desc}</p>
+            </div>
+          `).join('')}
+        </div>
+        <div class="flex justify-end mt-4">
+          <button type="button" id="guide-ok-btn" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Mengerti</button>
+        </div>
+      `);
+      document.getElementById('guide-close-x').onclick = closeModal;
+      document.getElementById('guide-ok-btn').onclick = closeModal;
+    }
+
+    document.getElementById('header-guide-btn').onclick = openGuideModal;
+
     document.getElementById('header-lock-btn').onclick = () => {
       if (!state.pinHash && !state.pinCode) {
         showToast('Atur PIN terlebih dahulu di Pengaturan');
