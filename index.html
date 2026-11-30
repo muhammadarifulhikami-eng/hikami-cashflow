@@ -296,8 +296,8 @@
       debts: [],
       fxRates: { IDR: 1, USD: 15800, SGD: 11800 },
       appsScriptUrl: '',
-      supabaseUrl: '',
-      supabaseKey: '',
+      supabaseUrl: 'https://mbnsyntslcyqfppiqzrp.supabase.co',
+      supabaseKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ibnN5bnRzbGN5cWZwcGlxenJwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTc0MjUsImV4cCI6MjExMTU5MzQyNX0.ThQKmTL3nAJNWcNzes1S3o6mkYM719GLTv3kM1L_fhQ',
       workspaceId: '',
       cloudEmail: '',
       businessEntries: [],
@@ -551,6 +551,8 @@
     }
 
     async function initSupabase() {
+      if (!state.supabaseUrl) state.supabaseUrl = DEFAULT_STATE.supabaseUrl;
+      if (!state.supabaseKey) state.supabaseKey = DEFAULT_STATE.supabaseKey;
       if (!window.supabase || !state.supabaseUrl || !state.supabaseKey) {
         sbClient = null;
         sbUser = null;
