@@ -179,6 +179,10 @@ drop policy if exists "wm_insert" on public.workspace_members;
 create policy "wm_insert" on public.workspace_members
   for insert with check (public.is_workspace_admin(workspace_id));
 
+drop policy if exists "wm_update" on public.workspace_members;
+create policy "wm_update" on public.workspace_members
+  for update using (public.is_workspace_admin(workspace_id));
+
 drop policy if exists "wm_delete" on public.workspace_members;
 create policy "wm_delete" on public.workspace_members
   for delete using (public.is_workspace_admin(workspace_id));
