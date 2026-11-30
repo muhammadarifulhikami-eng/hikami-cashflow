@@ -119,11 +119,12 @@ begin
   where lower(email) = v_email
     and status = 'pending';
 
-  -- 2. Cari workspace aktif milik user (prioritas yang diundang / aktif)
+  -- 2. Cari workspace aktif milik user (prioritaskan workspace undangan / bersama terlebih dahulu)
   select m.workspace_id into v_ws_id
   from public.workspace_members m
+  join public.workspaces w on w.id = m.workspace_id
   where m.user_id = v_uid and m.status = 'active'
-  order by m.created_at asc
+  order by (w.owner_id = v_uid) asc, m.created_at desc
   limit 1;
 
   if v_ws_id is not null then
@@ -151,6 +152,33 @@ begin
   end if;
 
   return v_ws_id;
+end;
+$$;
+
+-- RPC aman: gabung ke workspace pasangan menggunakan ID Kas Bersama (UUID)
+create or replace function public.join_workspace_by_id(target_ws_id uuid)
+returns uuid
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_name text := coalesce(nullif(trim(auth.jwt() -> 'user_metadata' ->> 'full_name'), ''), split_part(v_email, '@', 1));
+begin
+  if v_uid is null then
+    raise exception 'Not authenticated';
+  end if;
+  if not exists (select 1 from public.workspaces where id = target_ws_id) then
+    raise exception 'ID Kas Bersama tidak ditemukan';
+  end if;
+
+  insert into public.workspace_members (workspace_id, user_id, email, name, access, status)
+  values (target_ws_id, v_uid, v_email, v_name, 'Catat & Lihat', 'active')
+  on conflict (workspace_id, email) do update
+    set user_id = v_uid, status = 'active';
+
+  return target_ws_id;
 end;
 $$;
 

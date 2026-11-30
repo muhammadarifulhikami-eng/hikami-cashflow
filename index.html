@@ -1967,6 +1967,25 @@
               </div>
             </div>
             <div class="space-y-2.5">
+              ${sbUser ? `
+                <div class="p-3.5 rounded-2xl bg-skybrand-50/60 dark:bg-skybrand-900/20 border border-skybrand-200/70 dark:border-skybrand-700/40 space-y-2.5">
+                  <div>
+                    <p class="text-xs font-bold text-navy-900 dark:text-white">ID Kas Bersama Anda</p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Bagikan ID ini ke pasangan/tim agar mereka bisa langsung terhubung ke data Anda.</p>
+                    <div class="flex items-center gap-2 mt-1.5">
+                      <input id="my-ws-id-box" type="text" readonly value="${escapeHtml(state.workspaceId || '')}" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-900/80 font-mono text-[11px]" />
+                      <button type="button" id="copy-ws-id-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold shrink-0">Salin ID</button>
+                    </div>
+                  </div>
+                  <div class="pt-2 border-t border-skybrand-200/50 dark:border-white/10">
+                    <p class="text-xs font-bold text-navy-900 dark:text-white">Gabung ke Kas Pasangan / Tim</p>
+                    <div class="flex items-center gap-2 mt-1.5">
+                      <input id="join-ws-input" type="text" placeholder="Tempel ID Kas Bersama dari pasangan..." class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-900/80 font-mono text-[11px]" />
+                      <button type="button" id="join-ws-btn" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold shrink-0">Gabung</button>
+                    </div>
+                  </div>
+                </div>
+              ` : ''}
               ${state.familyMembers.length === 0 ? `<p class="text-xs text-slate-500 dark:text-slate-400">Belum ada anggota yang diundang. Klik <strong>+ Undang</strong> dan masukkan email pasangan Anda.</p>` : state.familyMembers.map(fm => `
                 <div class="p-3.5 rounded-2xl bg-white/45 dark:bg-white/5 border border-white/60 dark:border-white/10 flex flex-col gap-2.5">
                   <div class="min-w-0">
@@ -3051,7 +3070,8 @@
                 }, { onConflict: 'workspace_id,email' });
               } catch (e) {}
             }
-            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${member.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
+            const wsNote = state.workspaceId ? `\n3. Jika belum otomatis masuk, buka Pengaturan → Keuangan Bersama → tempel ID Kas: ${state.workspaceId} lalu klik Gabung.` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
+            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${member.email}${wsNote}`;
             render();
             openModal(`
               <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Undangan Siap Dikirim!</h3>
@@ -3070,11 +3090,35 @@
           };
         };
       }
+      if (document.getElementById('copy-ws-id-btn')) {
+        document.getElementById('copy-ws-id-btn').onclick = () => {
+          if (!state.workspaceId) return;
+          navigator.clipboard?.writeText(state.workspaceId).then(() => showToast('ID Kas Bersama disalin!')).catch(() => {});
+        };
+      }
+      if (document.getElementById('join-ws-btn')) {
+        document.getElementById('join-ws-btn').onclick = async () => {
+          const rawId = String(document.getElementById('join-ws-input')?.value || '').trim();
+          if (!/^[0-9a-f-]{36}$/i.test(rawId)) {
+            return showToast('Format ID Kas Bersama tidak valid (36 karakter UUID)', 'error');
+          }
+          if (!sbClient || !sbUser) return showToast('Masuk ke akun terlebih dahulu', 'error');
+          const { data: joinedId, error } = await sbClient.rpc('join_workspace_by_id', { target_ws_id: rawId });
+          if (error || !joinedId) {
+            return showToast(error?.message || 'Gagal bergabung ke Kas Bersama', 'error');
+          }
+          state.workspaceId = joinedId;
+          saveState(true);
+          showToast('Berhasil terhubung ke Kas Bersama! Menyinkronkan data...');
+          await syncWorkspaceFromCloud();
+        };
+      }
       document.querySelectorAll('[data-wa-member]').forEach(btn => {
         btn.onclick = () => {
           const fm = state.familyMembers.find(m => m.id === btn.dataset.waMember);
           if (!fm) return;
-          const msg = `Halo ${fm.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${fm.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${fm.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
+          const wsNote = state.workspaceId ? `\n3. Jika belum otomatis masuk, buka Pengaturan → Keuangan Bersama → tempel ID Kas: ${state.workspaceId} lalu klik Gabung.` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
+          const msg = `Halo ${fm.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${fm.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${fm.email}${wsNote}`;
           window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
         };
       });
