@@ -39,6 +39,12 @@ alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
 alter table public.workspace_states enable row level security;
 
+-- Berikan izin akses dasar ke role authenticated (tetap dijaga ketat oleh RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update on public.workspaces to authenticated;
+grant select, insert, update, delete on public.workspace_members to authenticated;
+grant select, insert, update on public.workspace_states to authenticated;
+
 -- Helper: cek apakah user aktif di workspace
 create or replace function public.is_workspace_member(ws_id uuid)
 returns boolean
