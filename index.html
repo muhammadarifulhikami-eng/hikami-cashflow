@@ -42,6 +42,7 @@
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
@@ -200,6 +201,13 @@
             <span class="hidden sm:inline theme-label">Mode Malam</span>
           </button>
 
+          <!-- Cloud Sync Button -->
+          <button type="button" id="header-cloud-btn" title="Akun & Cloud Sync (Supabase)" class="relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-800 hover:bg-skybrand-50 dark:hover:bg-navy-700 text-xs font-medium text-navy-900 dark:text-slate-200 transition">
+            <i data-lucide="cloud" class="w-4 h-4 text-skybrand-500"></i>
+            <span class="hidden sm:inline" id="header-cloud-label">Cloud</span>
+            <span id="header-cloud-dot" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
+          </button>
+
           <!-- Guide Button -->
           <button type="button" id="header-guide-btn" title="Panduan Penggunaan" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-800 hover:bg-skybrand-50 dark:hover:bg-navy-700 text-xs font-medium text-navy-900 dark:text-slate-200 transition">
             <i data-lucide="book-open" class="w-4 h-4 text-skybrand-500"></i>
@@ -288,6 +296,10 @@
       debts: [],
       fxRates: { IDR: 1, USD: 15800, SGD: 11800 },
       appsScriptUrl: '',
+      supabaseUrl: '',
+      supabaseKey: '',
+      workspaceId: '',
+      cloudEmail: '',
       businessEntries: [],
       familyMembers: []
     };
@@ -413,10 +425,233 @@
       return '"' + s.replace(/"/g, '""') + '"';
     }
 
-    function saveState() {
+    function saveState(skipCloud = false) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {}
+      if (!skipCloud) scheduleCloudPush();
+    }
+
+    // ==================== SUPABASE CLOUD SYNC & RLS ====================
+    let sbClient = null;
+    let sbUser = null;
+    let sbChannel = null;
+    let sbPushTimer = null;
+    let sbRole = 'Penuh';
+
+    function updateCloudBadge() {
+      const dot = document.getElementById('header-cloud-dot');
+      const lbl = document.getElementById('header-cloud-label');
+      if (dot) dot.classList.toggle('hidden', !sbUser);
+      if (lbl) lbl.textContent = sbUser ? 'Synced' : 'Cloud';
+    }
+
+    function buildCloudPayload() {
+      const copy = structuredClone(state);
+      delete copy.pinCode;
+      delete copy.pinHash;
+      delete copy.pinSalt;
+      delete copy.pinLength;
+      delete copy.pinEnabled;
+      delete copy.supabaseUrl;
+      delete copy.supabaseKey;
+      return copy;
+    }
+
+    function applyCloudPayload(cloudJson) {
+      if (!cloudJson || typeof cloudJson !== 'object' || !Array.isArray(cloudJson.accounts)) return;
+      const keepLocal = {
+        pinEnabled: state.pinEnabled,
+        pinHash: state.pinHash,
+        pinSalt: state.pinSalt,
+        pinLength: state.pinLength,
+        theme: state.theme,
+        privacyMode: state.privacyMode,
+        supabaseUrl: state.supabaseUrl,
+        supabaseKey: state.supabaseKey,
+        workspaceId: state.workspaceId,
+        cloudEmail: state.cloudEmail
+      };
+      state = { ...structuredClone(DEFAULT_STATE), ...cloudJson, ...keepLocal };
+      saveState(true);
+      render();
+    }
+
+    function scheduleCloudPush() {
+      if (!sbClient || !sbUser || !state.workspaceId || sbRole === 'Hanya Lihat') return;
+      clearTimeout(sbPushTimer);
+      sbPushTimer = setTimeout(async () => {
+        try {
+          await sbClient.from('workspace_states').upsert({
+            workspace_id: state.workspaceId,
+            state_json: buildCloudPayload(),
+            updated_by: sbUser.id,
+            updated_at: new Date().toISOString()
+          });
+        } catch (e) {}
+      }, 650);
+    }
+
+    async function syncWorkspaceFromCloud() {
+      if (!sbClient || !sbUser) return;
+      try {
+        const { data: wsId, error: rpcErr } = await sbClient.rpc('ensure_my_workspace', { default_name: 'Kas Hikami Cashflow' });
+        if (rpcErr || !wsId) return;
+        state.workspaceId = wsId;
+        state.cloudEmail = sbUser.email || '';
+
+        const { data: memRows } = await sbClient
+          .from('workspace_members')
+          .select('id, name, email, access, status, user_id')
+          .eq('workspace_id', wsId);
+        if (Array.isArray(memRows)) {
+          const me = memRows.find(m => m.user_id === sbUser.id);
+          if (me) sbRole = me.access || 'Penuh';
+          state.familyMembers = memRows.map(m => ({
+            id: m.id,
+            name: m.name,
+            email: m.email,
+            role: m.status === 'active' ? 'Aktif (Cloud)' : 'Menunggu Login',
+            access: m.access
+          }));
+        }
+
+        const { data: stRow } = await sbClient
+          .from('workspace_states')
+          .select('state_json')
+          .eq('workspace_id', wsId)
+          .maybeSingle();
+
+        if (stRow && stRow.state_json && Array.isArray(stRow.state_json.accounts)) {
+          applyCloudPayload(stRow.state_json);
+        } else {
+          await sbClient.from('workspace_states').upsert({
+            workspace_id: wsId,
+            state_json: buildCloudPayload(),
+            updated_by: sbUser.id,
+            updated_at: new Date().toISOString()
+          });
+        }
+
+        if (sbChannel) sbClient.removeChannel(sbChannel);
+        sbChannel = sbClient
+          .channel('ws-sync-' + wsId)
+          .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'workspace_states', filter: `workspace_id=eq.${wsId}` }, (payload) => {
+            if (payload.new && payload.new.updated_by !== sbUser.id && payload.new.state_json) {
+              applyCloudPayload(payload.new.state_json);
+              showToast('Data diperbarui oleh pasangan secara real-time');
+            }
+          })
+          .subscribe();
+
+        saveState(true);
+        updateCloudBadge();
+        render();
+      } catch (e) {}
+    }
+
+    async function initSupabase() {
+      if (!window.supabase || !state.supabaseUrl || !state.supabaseKey) {
+        sbClient = null;
+        sbUser = null;
+        updateCloudBadge();
+        return;
+      }
+      try {
+        sbClient = window.supabase.createClient(state.supabaseUrl, state.supabaseKey);
+        const { data } = await sbClient.auth.getUser();
+        sbUser = data?.user || null;
+        updateCloudBadge();
+        if (sbUser) await syncWorkspaceFromCloud();
+      } catch (e) {
+        sbClient = null;
+        sbUser = null;
+        updateCloudBadge();
+      }
+    }
+
+    function openCloudAuthModal() {
+      const hasConfig = Boolean(state.supabaseUrl && state.supabaseKey);
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">Akun &amp; Cloud Sync (Supabase RLS)</h3>
+          <button type="button" id="cl-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+        </div>
+        ${!hasConfig ? `
+          <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-700/50 text-xs text-amber-800 dark:text-amber-200 mb-3">
+            Masukkan <strong>Supabase Project URL</strong> &amp; <strong>Anon Key</strong> di menu <strong>Pengaturan → Cloud Sync (Supabase)</strong> terlebih dahulu agar login &amp; sinkronisasi keluarga aktif.
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="cl-go-settings" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Buka Pengaturan</button>
+          </div>
+        ` : sbUser ? `
+          <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/25 border border-emerald-200 dark:border-emerald-700/50 text-xs space-y-1 mb-4">
+            <p class="font-bold text-emerald-700 dark:text-emerald-300">Terhubung &amp; Tersinkronisasi</p>
+            <p class="text-slate-600 dark:text-slate-300">Email: <strong>${escapeHtml(sbUser.email)}</strong></p>
+            <p class="text-slate-600 dark:text-slate-300">Workspace ID: <code class="font-mono">${escapeHtml((state.workspaceId || '-').slice(0, 13))}...</code> · Akses: <strong>${escapeHtml(sbRole)}</strong></p>
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="cl-sync-now" class="px-4 py-2 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sync Sekarang</button>
+            <button type="button" id="cl-logout" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-semibold">Logout</button>
+          </div>
+        ` : `
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Login atau daftar akun agar data Anda dan pasangan tersinkronisasi aman dengan Row Level Security (RLS).</p>
+          <form id="cl-auth-form" class="space-y-3 text-sm">
+            <input name="email" type="email" required placeholder="Email Anda" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            <input name="password" type="password" minlength="6" required placeholder="Password (min. 6 karakter)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            <p id="cl-auth-err" class="text-xs text-rose-500 min-h-[16px]"></p>
+            <div class="flex justify-end gap-2">
+              <button type="button" id="cl-signup-btn" class="px-4 py-2 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Daftar Baru</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Login</button>
+            </div>
+          </form>
+        `}
+      `);
+      document.getElementById('cl-close-x').onclick = closeModal;
+      if (document.getElementById('cl-go-settings')) {
+        document.getElementById('cl-go-settings').onclick = () => { closeModal(); state.activeTab = 'settings'; render(); };
+      }
+      if (document.getElementById('cl-sync-now')) {
+        document.getElementById('cl-sync-now').onclick = async () => { await syncWorkspaceFromCloud(); closeModal(); showToast('Sinkronisasi selesai'); };
+      }
+      if (document.getElementById('cl-logout')) {
+        document.getElementById('cl-logout').onclick = async () => {
+          if (sbClient) await sbClient.auth.signOut();
+          sbUser = null;
+          state.workspaceId = '';
+          state.cloudEmail = '';
+          saveState(true);
+          updateCloudBadge();
+          closeModal();
+          showToast('Berhasil logout dari Cloud');
+          render();
+        };
+      }
+      if (document.getElementById('cl-auth-form')) {
+        const doAuth = async (isSignUp) => {
+          const form = document.getElementById('cl-auth-form');
+          const fd = new FormData(form);
+          const email = String(fd.get('email') || '').trim();
+          const password = String(fd.get('password') || '');
+          const errEl = document.getElementById('cl-auth-err');
+          errEl.textContent = '';
+          if (!email || password.length < 6) { errEl.textContent = 'Isi email valid & password min. 6 karakter'; return; }
+          const res = isSignUp
+            ? await sbClient.auth.signUp({ email, password })
+            : await sbClient.auth.signInWithPassword({ email, password });
+          if (res.error) { errEl.textContent = res.error.message; return; }
+          sbUser = res.data?.user || null;
+          if (!sbUser) {
+            errEl.textContent = 'Cek inbox email Anda untuk konfirmasi pendaftaran, lalu Login.';
+            return;
+          }
+          closeModal();
+          showToast(isSignUp ? 'Akun dibuat & tersambung ke Cloud!' : 'Login berhasil! Menyinkronkan data...');
+          await syncWorkspaceFromCloud();
+        };
+        document.getElementById('cl-auth-form').onsubmit = (e) => { e.preventDefault(); doAuth(false); };
+        document.getElementById('cl-signup-btn').onclick = () => doAuth(true);
+      }
     }
 
     // ==================== UTILITIES ====================
@@ -1510,6 +1745,22 @@
                 <button type="button" id="add-member-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">+ Undang</button>
               </div>
             </div>
+            <div class="p-3.5 rounded-xl bg-skybrand-50/70 dark:bg-skybrand-900/20 border border-skybrand-200/70 dark:border-skybrand-700/40 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-bold text-navy-900 dark:text-white">Sinkronisasi Real-Time &amp; Login (Supabase RLS)</p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">${sbUser ? `Login sebagai ${escapeHtml(sbUser.email)} · Workspace: ${escapeHtml((state.workspaceId || '').slice(0, 8))}...` : 'Belum login ke Supabase — isi Project URL & Anon Key dari supabase.com'}</p>
+                </div>
+                <button type="button" id="open-cloud-auth-btn" class="px-3 py-1.5 rounded-xl bg-navy-900 dark:bg-skybrand-500 text-white text-xs font-semibold">${sbUser ? 'Kelola Akun' : 'Login / Daftar'}</button>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="sb-url-input" type="url" value="${escapeHtml(state.supabaseUrl || '')}" placeholder="Supabase Project URL (https://xxx.supabase.co)" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 text-xs" />
+                <input id="sb-key-input" type="password" value="${escapeHtml(state.supabaseKey || '')}" placeholder="Supabase Anon Key" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-navy-900 text-xs" />
+              </div>
+              <div class="flex justify-end">
+                <button type="button" id="save-sb-btn" class="px-3.5 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Config Supabase</button>
+              </div>
+            </div>
             <div class="p-3.5 rounded-xl bg-slate-50/80 dark:bg-navy-800/60 border border-slate-200/70 dark:border-white/10 space-y-2">
               <label class="text-xs font-semibold text-navy-900 dark:text-slate-200 block">URL Google Apps Script Web App (/exec)</label>
               <div class="flex gap-2">
@@ -2493,6 +2744,24 @@
           render();
         };
       }
+      if (document.getElementById('open-cloud-auth-btn')) {
+        document.getElementById('open-cloud-auth-btn').onclick = openCloudAuthModal;
+      }
+      if (document.getElementById('save-sb-btn')) {
+        document.getElementById('save-sb-btn').onclick = async () => {
+          const url = String(document.getElementById('sb-url-input')?.value || '').trim();
+          const key = String(document.getElementById('sb-key-input')?.value || '').trim();
+          if (url && !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
+            return showToast('Format Supabase URL harus https://xxxx.supabase.co', 'error');
+          }
+          state.supabaseUrl = url;
+          state.supabaseKey = key;
+          saveState(true);
+          await initSupabase();
+          showToast(url && key ? 'Config Supabase disimpan! Silakan Login / Daftar.' : 'Config Supabase dihapus');
+          render();
+        };
+      }
       if (document.getElementById('save-apps-script-btn')) {
         document.getElementById('save-apps-script-btn').onclick = () => {
           const val = String(document.getElementById('apps-script-url-input')?.value || '').trim();
@@ -2568,6 +2837,17 @@
             state.familyMembers.push(member);
             saveState();
             closeModal();
+            if (sbClient && sbUser && state.workspaceId) {
+              try {
+                await sbClient.from('workspace_members').upsert({
+                  workspace_id: state.workspaceId,
+                  email: member.email.toLowerCase(),
+                  name: member.name,
+                  access: member.access,
+                  status: 'pending'
+                }, { onConflict: 'workspace_id,email' });
+              } catch (e) {}
+            }
             if (state.appsScriptUrl) {
               try {
                 await fetch(state.appsScriptUrl, {
@@ -2863,6 +3143,7 @@
       document.getElementById('guide-ok-btn').onclick = closeModal;
     }
 
+    document.getElementById('header-cloud-btn').onclick = openCloudAuthModal;
     document.getElementById('header-guide-btn').onclick = openGuideModal;
 
     document.getElementById('header-lock-btn').onclick = () => {
@@ -2962,6 +3243,7 @@
     applyTheme();
     updatePrivacyUI();
     render();
+    initSupabase();
     if (state.pinEnabled) openPinOverlay();
   })();
   </script>
