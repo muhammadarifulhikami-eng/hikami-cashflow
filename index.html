@@ -1963,7 +1963,10 @@
                     <p class="text-sm font-semibold text-navy-900 dark:text-white">${escapeHtml(fm.name)}</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(fm.email)} · ${escapeHtml(fm.role)}</p>
                   </div>
-                  <span class="px-2.5 py-1 rounded-lg bg-skybrand-100 dark:bg-skybrand-500/20 text-skybrand-700 dark:text-skybrand-300 text-xs font-semibold">${escapeHtml(fm.access)}</span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="px-2.5 py-1 rounded-lg bg-skybrand-100 dark:bg-skybrand-500/20 text-skybrand-700 dark:text-skybrand-300 text-xs font-semibold">${escapeHtml(fm.access)}</span>
+                    <button type="button" data-wa-member="${fm.id}" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold">Kirim WA</button>
+                  </div>
                 </div>`).join('')}
             </div>
           </div>
@@ -3034,7 +3037,7 @@
                 }, { onConflict: 'workspace_id,email' });
               } catch (e) {}
             }
-            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Buka: https://hikami-cashflow.vercel.app/\n2. Klik *Daftar Akun* menggunakan email: ${member.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
+            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${member.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
             render();
             openModal(`
               <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Undangan Siap Dikirim!</h3>
@@ -3053,6 +3056,14 @@
           };
         };
       }
+      document.querySelectorAll('[data-wa-member]').forEach(btn => {
+        btn.onclick = () => {
+          const fm = state.familyMembers.find(m => m.id === btn.dataset.waMember);
+          if (!fm) return;
+          const msg = `Halo ${fm.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${fm.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${fm.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        };
+      });
 
       // ICS Calendar Export buttons
       document.querySelectorAll('[data-ics-title]').forEach(btn => {
