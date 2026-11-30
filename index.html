@@ -626,7 +626,58 @@
         else if (/\b(bonus|thr)\b/.test(lower)) category = 'Bonus';
       }
 
-      return { type, amount, accountId, toAccountId, category, note: raw };
+      // Detect Kredit / Hutang / Piutang
+      const isDebt = /\b(kredit|cicilan|cicil|angsuran|tenor|paylater|hutang|utang|ngutang|pinjam|pinjaman|piutang|dipinjam|pinjami)\b/.test(lower);
+      if (isDebt) {
+        const debtKind = /\b(piutang|dipinjam|pinjami|kasih pinjam|ngutangin)\b/.test(lower) ? 'Piutang' : 'Hutang';
+        const tenorMatch = lower.match(/tenor\s*(\d+)\s*(?:bulan|bln|x|kali)?/) || lower.match(/(\d+)\s*(?:bulan|bln|x\s*cicilan)\b/);
+        const tenorMonths = Math.max(1, tenorMatch ? parseInt(tenorMatch[1], 10) : 1);
+        const installmentAmount = amount > 0 ? Math.round(amount / tenorMonths) : 0;
+
+        const monthMap = {
+          januari: 1, jan: 1, februari: 2, feb: 2, maret: 3, mar: 3, april: 4, apr: 4,
+          mei: 5, juni: 6, jun: 6, juli: 7, jul: 7, agustus: 8, agu: 8, ags: 8,
+          september: 9, sep: 9, oktober: 10, okt: 10, november: 11, nov: 11, desember: 12, des: 12
+        };
+        let dueDate = '';
+        const dateMatch = lower.match(/(?:tempo|jatuh tempo|jt|tgl|tanggal)?\s*(\d{1,2})\s+(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|ags|september|sep|oktober|okt|november|nov|desember|des)(?:\s+(\d{4}))?\b/);
+        if (dateMatch) {
+          const day = Math.min(31, Math.max(1, parseInt(dateMatch[1], 10)));
+          const month = monthMap[dateMatch[2]] || 12;
+          const now = new Date();
+          let year = dateMatch[3] ? parseInt(dateMatch[3], 10) : now.getFullYear();
+          const candidate = new Date(year, month - 1, day);
+          if (!dateMatch[3] && candidate < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
+            year += 1;
+          }
+          dueDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        } else {
+          const d = new Date();
+          d.setMonth(d.getMonth() + 1);
+          dueDate = d.toISOString().slice(0, 10);
+        }
+
+        let counterparty = debtKind === 'Piutang' ? 'Peminjam' : 'Kredit / PayLater';
+        if (/\bkredivo\b/.test(lower)) counterparty = 'Kredivo';
+        else if (/\bspaylater\b/.test(lower)) counterparty = 'SPayLater';
+        else if (/\bakulaku\b/.test(lower)) counterparty = 'Akulaku';
+        else if (/\bgopaylater\b/.test(lower)) counterparty = 'GoPayLater';
+        else if (/\bkartu kredit\b/.test(lower)) counterparty = 'Kartu Kredit';
+        else if (matchedAccs.length > 0) counterparty = matchedAccs[0].acc.name;
+
+        let debtName = raw
+          .replace(/\b(via|pakai|dengan)\s+(kredit|paylater|cicilan)\b/gi, '')
+          .replace(/\b(harga|senilai|sebesar|nominal)\b/gi, '')
+          .replace(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/gi, '')
+          .replace(/\b(dan|tenor\s*\d*\s*(?:bulan|bln|x|kali)?|(?:jatuh\s*)?tempo(?:\s+tgl|\s+tanggal)?\s*\d*\s*[a-z]*)\b/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        if (!debtName || debtName.length < 3) debtName = raw;
+
+        return { isDebt: true, debtKind, debtName, counterparty, amount, tenorMonths, installmentAmount, dueDate, accountId, note: raw };
+      }
+
+      return { isDebt: false, type, amount, accountId, toAccountId, category, note: raw };
     }
 
     // ==================== MUTATIONS ====================
@@ -1038,7 +1089,10 @@
                   <p class="text-xl font-extrabold text-navy-900 dark:text-white tabular-nums">${formatCurrency(a.balance, a.currency || 'IDR')}</p>
                   ${(a.currency && a.currency !== 'IDR') ? `<p class="text-[11px] text-slate-400 tabular-nums">≈ ${formatRp(toIDR(a.balance, a.currency))}</p>` : ''}
                 </div>
-                <button type="button" data-del-acc="${a.id}" class="text-xs text-slate-400 hover:text-rose-500">Hapus</button>
+                <div class="flex items-center gap-3">
+                  <button type="button" data-edit-acc="${a.id}" class="text-xs font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Edit Saldo</button>
+                  <button type="button" data-del-acc="${a.id}" class="text-xs text-slate-400 hover:text-rose-500">Hapus</button>
+                </div>
               </div>
             </div>`).join('')}
         </div>
@@ -1642,9 +1696,13 @@
         smartInput.oninput = () => {
           const p = parseSmartInput(smartInput.value);
           if (p && p.amount > 0) {
-            const acc = state.accounts.find(a => a.id === p.accountId);
             smartPreview.classList.remove('hidden');
-            smartPreview.innerHTML = `Terdeteksi: <strong>${p.type.toUpperCase()}</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · Kategori <strong>${escapeHtml(p.category)}</strong> · Akun <strong>${escapeHtml(acc?.name || '-')}</strong>`;
+            if (p.isDebt) {
+              smartPreview.innerHTML = `Terdeteksi: <strong>${p.debtKind.toUpperCase()}</strong> · <strong>${escapeHtml(p.debtName)}</strong> · Total <strong>${formatRp(p.amount)}</strong> · Tenor <strong>${p.tenorMonths} bln</strong> (${formatRp(p.installmentAmount)}/bln) · Tempo <strong>${p.dueDate}</strong> → Masuk ke <strong>Hutang &amp; Piutang</strong>`;
+            } else {
+              const acc = state.accounts.find(a => a.id === p.accountId);
+              smartPreview.innerHTML = `Terdeteksi: <strong>${p.type.toUpperCase()}</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · Kategori <strong>${escapeHtml(p.category)}</strong> · Akun <strong>${escapeHtml(acc?.name || '-')}</strong>`;
+            }
           } else {
             smartPreview.classList.add('hidden');
           }
@@ -1653,6 +1711,25 @@
           const p = parseSmartInput(smartInput.value);
           if (!p || p.amount <= 0) {
             showToast('Masukkan deskripsi dan nominal, misal: Kopi 25rb pakai GoPay', 'error');
+            return;
+          }
+          if (p.isDebt) {
+            state.debts.unshift({
+              id: 'debt-' + Date.now(),
+              kind: p.debtKind,
+              name: p.debtName,
+              counterparty: p.counterparty,
+              totalAmount: p.amount,
+              remainingAmount: p.amount,
+              installmentAmount: p.installmentAmount,
+              dueDate: p.dueDate,
+              accountId: p.accountId
+            });
+            saveState();
+            smartInput.value = '';
+            smartPreview.classList.add('hidden');
+            showToast(`Masuk ke ${p.debtKind}: ${p.debtName} (${formatRp(p.amount)})`);
+            render();
             return;
           }
           if (addTransaction(p)) {
@@ -1753,6 +1830,58 @@
           };
         };
       }
+      document.querySelectorAll('[data-edit-acc]').forEach(btn => {
+        btn.onclick = () => {
+          const acc = state.accounts.find(a => a.id === btn.dataset.editAcc);
+          if (!acc) return;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Edit Akun &amp; Saldo</h3>
+            <form id="edit-acc-form" class="space-y-3 text-sm">
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Nama Akun</label>
+                <input name="name" value="${escapeHtml(acc.name)}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-xs text-slate-500 dark:text-slate-400">Tipe</label>
+                  <select name="type" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                    <option value="Bank" ${acc.type === 'Bank' ? 'selected' : ''}>Bank</option>
+                    <option value="E-Wallet" ${acc.type === 'E-Wallet' ? 'selected' : ''}>E-Wallet</option>
+                    <option value="Cash" ${acc.type === 'Cash' ? 'selected' : ''}>Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs text-slate-500 dark:text-slate-400">Mata Uang</label>
+                  <select name="currency" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                    <option value="IDR" ${(acc.currency || 'IDR') === 'IDR' ? 'selected' : ''}>IDR</option>
+                    <option value="USD" ${acc.currency === 'USD' ? 'selected' : ''}>USD</option>
+                    <option value="SGD" ${acc.currency === 'SGD' ? 'selected' : ''}>SGD</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Saldo Saat Ini</label>
+                <input name="balance" type="number" min="0" step="any" value="${Number(acc.balance) || 0}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-bold" />
+              </div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="ea-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Perubahan</button>
+              </div>
+            </form>
+          `);
+          setTimeout(() => { const el = document.querySelector('#edit-acc-form input[name="balance"]'); if (el) { el.focus(); el.select(); } }, 30);
+          document.getElementById('ea-cancel').onclick = closeModal;
+          document.getElementById('edit-acc-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            acc.name = String(fd.get('name') || acc.name).trim();
+            acc.type = String(fd.get('type') || acc.type);
+            acc.currency = String(fd.get('currency') || 'IDR');
+            acc.balance = Math.max(0, Number(fd.get('balance')) || 0);
+            saveState(); closeModal(); showToast('Saldo akun diperbarui'); render();
+          };
+        };
+      });
       document.querySelectorAll('[data-del-acc]').forEach(btn => {
         btn.onclick = () => {
           if (state.accounts.length <= 1) return showToast('Minimal harus ada 1 akun', 'error');
