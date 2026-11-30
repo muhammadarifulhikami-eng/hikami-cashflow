@@ -272,6 +272,12 @@
             <span class="hidden md:inline">Panduan</span>
           </button>
 
+          <!-- Notification Bell -->
+          <button type="button" id="header-notif-btn" title="Notifikasi &amp; Aktivitas Tim" class="relative p-2 rounded-xl border border-white/60 dark:border-white/15 bg-white/50 dark:bg-white/10 hover:bg-white/75 dark:hover:bg-white/15 text-navy-900 dark:text-slate-200 transition">
+            <i data-lucide="bell" class="w-4 h-4 text-skybrand-500"></i>
+            <span id="header-notif-badge" class="hidden -top-1 -right-1 absolute min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+
           <!-- Lock Button -->
           <button type="button" id="header-lock-btn" title="Kunci Aplikasi (PIN)" class="p-2 rounded-xl border border-white/60 dark:border-white/15 bg-white/50 dark:bg-white/10 hover:bg-white/75 dark:hover:bg-white/15 text-navy-900 dark:text-slate-200 transition">
             <i data-lucide="lock" class="w-4 h-4 text-skybrand-500"></i>
@@ -455,7 +461,8 @@
       workspaceId: '',
       cloudEmail: '',
       businessEntries: [],
-      familyMembers: []
+      familyMembers: [],
+      activityLogs: []
     };
 
     const CATEGORIES_EXPENSE = [
@@ -592,6 +599,77 @@
     let sbChannel = null;
     let sbPushTimer = null;
     let sbRole = 'Penuh';
+    let unreadNotifs = 0;
+
+    function updateNotifBadge() {
+      const b = document.getElementById('header-notif-badge');
+      if (!b) return;
+      b.textContent = unreadNotifs > 9 ? '9+' : String(unreadNotifs);
+      b.classList.toggle('hidden', unreadNotifs <= 0);
+    }
+
+    function logActivity(category, summary) {
+      if (!Array.isArray(state.activityLogs)) state.activityLogs = [];
+      const actor = sbUser?.user_metadata?.full_name || sbUser?.email?.split('@')[0] || 'Anda';
+      state.activityLogs.unshift({
+        id: 'act-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        actor,
+        actorEmail: sbUser?.email || '',
+        category,
+        summary,
+        time: new Date().toISOString()
+      });
+      if (state.activityLogs.length > 60) state.activityLogs = state.activityLogs.slice(0, 60);
+    }
+
+    function openNotificationsModal() {
+      unreadNotifs = 0;
+      updateNotifBadge();
+      const logs = Array.isArray(state.activityLogs) ? state.activityLogs : [];
+      const canBrowserNotif = ('Notification' in window) && Notification.permission === 'default';
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-base font-bold text-navy-900 dark:text-white">Aktivitas &amp; Notifikasi Tim</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Riwayat perubahan transaksi, saldo, tabungan, investasi &amp; hutang</p>
+          </div>
+          <button type="button" id="nf-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+        </div>
+        ${canBrowserNotif ? `
+          <div class="mb-3 p-2.5 rounded-xl bg-skybrand-50/70 dark:bg-skybrand-900/25 border border-skybrand-200/60 dark:border-skybrand-700/40 flex items-center justify-between gap-2">
+            <span class="text-[11px] text-navy-900 dark:text-slate-200">Aktifkan notifikasi popup browser saat anggota lain update data?</span>
+            <button type="button" id="nf-enable-browser" class="px-2.5 py-1 rounded-lg bg-skybrand-500 text-white text-[11px] font-semibold shrink-0">Aktifkan</button>
+          </div>
+        ` : ''}
+        <div class="space-y-2 max-h-[58vh] overflow-y-auto pr-1">
+          ${logs.length === 0 ? `<p class="text-xs text-slate-500 dark:text-slate-400 text-center py-6">Belum ada aktivitas tercatat.</p>` : logs.map(it => {
+            const dt = it.time ? new Date(it.time).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+            return `
+              <div class="p-3 rounded-xl bg-white/60 dark:bg-navy-800/70 border border-slate-200/60 dark:border-white/10 text-xs">
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-bold text-navy-900 dark:text-white">${escapeHtml(it.actor || 'Anggota')}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-skybrand-500/15 text-skybrand-700 dark:text-skybrand-300 text-[10px] font-semibold">${escapeHtml(it.category || 'Info')}</span>
+                </div>
+                <p class="text-slate-600 dark:text-slate-300 leading-snug">${escapeHtml(it.summary || '')}</p>
+                <p class="text-[10px] text-slate-400 mt-1">${escapeHtml(dt)}</p>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="flex justify-end gap-2 mt-4">
+          <button type="button" id="nf-ok" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Tutup</button>
+        </div>
+      `);
+      document.getElementById('nf-close-x').onclick = closeModal;
+      document.getElementById('nf-ok').onclick = closeModal;
+      if (document.getElementById('nf-enable-browser')) {
+        document.getElementById('nf-enable-browser').onclick = async () => {
+          const perm = await Notification.requestPermission();
+          showToast(perm === 'granted' ? 'Notifikasi browser diaktifkan!' : 'Izin notifikasi ditolak');
+          openNotificationsModal();
+        };
+      }
+    }
 
     function updateCloudBadge() {
       const dot = document.getElementById('header-cloud-dot');
@@ -757,8 +835,20 @@
             if (payload.new && payload.new.updated_by !== sbUser.id && payload.new.state_json) {
               const dec = await decryptCloudJson(payload.new.state_json, wsId).catch(() => null);
               if (dec) {
+                const prevTopId = state.activityLogs?.[0]?.id;
+                const nextTop = Array.isArray(dec.activityLogs) ? dec.activityLogs[0] : null;
                 applyCloudPayload(dec);
-                showToast('Data diperbarui oleh pasangan secara real-time');
+                if (nextTop && nextTop.id !== prevTopId) {
+                  unreadNotifs += 1;
+                  updateNotifBadge();
+                  const msg = `${nextTop.actor}: ${nextTop.summary}`;
+                  showToast(`🔔 ${msg}`);
+                  if ('Notification' in window && Notification.permission === 'granted') {
+                    try { new Notification('Hikami Cashflow', { body: msg, icon: '/icon-192.png' }); } catch (e) {}
+                  }
+                } else {
+                  showToast('Data diperbarui oleh anggota tim secara real-time');
+                }
               }
             }
           })
@@ -1192,6 +1282,8 @@
         toAccountId: type === 'transfer' ? toAccountId : null,
         note: note || category
       });
+      const verb = type === 'income' ? 'Pemasukan' : type === 'transfer' ? 'Transfer' : 'Pengeluaran';
+      logActivity('Transaksi', `${verb} ${formatRp(amt)} (${note || category}) di ${acc.name}`);
       saveState();
       return true;
     }
@@ -1211,6 +1303,7 @@
         }
       }
       state.transactions.splice(idx, 1);
+      logActivity('Transaksi', `Menghapus transaksi "${tx.note}" (${formatRp(tx.amount)})`);
       saveState();
       showToast('Transaksi dihapus & saldo disesuaikan');
       render();
@@ -2487,6 +2580,7 @@
             acc.type = String(fd.get('type') || acc.type);
             acc.currency = String(fd.get('currency') || 'IDR');
             acc.balance = Math.max(0, Number(fd.get('balance')) || 0);
+            logActivity('Saldo', `Mengubah saldo ${acc.name} menjadi ${formatCurrency(acc.balance, acc.currency)}`);
             saveState(); closeModal(); showToast('Saldo akun diperbarui'); render();
           };
         };
@@ -2624,6 +2718,7 @@
             const fd = new FormData(e.target);
             const amt = Number(fd.get('amount'));
             inv.currentValue += amt;
+            logActivity('Investasi', `Top up ${inv.name} sebesar ${formatRp(amt)}`);
             addTransaction({ date: todayISO(), type: 'expense', amount: amt, category: 'Investasi', accountId: fd.get('accountId'), note: `Top Up ${inv.name}` });
             closeModal(); showToast('Portofolio investasi bertambah!'); render();
           };
@@ -3448,6 +3543,7 @@
     }
 
     document.getElementById('header-cloud-btn').onclick = openCloudAuthModal;
+    document.getElementById('header-notif-btn').onclick = openNotificationsModal;
     document.getElementById('header-guide-btn').onclick = openGuideModal;
 
     document.getElementById('header-lock-btn').onclick = () => {
