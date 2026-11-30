@@ -446,12 +446,22 @@
         'END:VEVENT',
         'END:VCALENDAR'
       ].join('\r\n');
-      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `Pengingat_${title.replace(/[^a-zA-Z0-9]/g, '_')}.ics`;
-      a.click();
+      saveDownload(`Pengingat_${title.replace(/[^a-zA-Z0-9]/g, '_')}.ics`, 'text/calendar;charset=utf-8', ics);
       showToast('File kalender (.ICS) berhasil diunduh!');
+    }
+
+    function saveDownload(filename, mimeType, textContent) {
+      if (window.HikamiAndroid && typeof window.HikamiAndroid.saveFile === 'function') {
+        window.HikamiAndroid.saveFile(filename, mimeType, textContent);
+        return;
+      }
+      const blob = new Blob([textContent], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function todayISO() {
@@ -1387,8 +1397,10 @@
                 <p class="text-sm font-semibold text-navy-900 dark:text-white">Backup & Reset Data</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">Unduh cadangan JSON atau muat ulang data demo</p>
               </div>
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <button type="button" id="export-json-btn" class="px-3 py-1.5 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Backup JSON</button>
+                <button type="button" id="import-json-btn" class="px-3 py-1.5 rounded-xl border border-emerald-500 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">Restore JSON</button>
+                <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
                 <button type="button" id="reset-demo-btn" class="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-xs font-semibold">Reset Demo</button>
               </div>
             </div>
@@ -1974,16 +1986,18 @@
             const acc = state.accounts.find(a => a.id === t.accountId)?.name || '-';
             rows.push([csvCell(t.date), csvCell(t.type), csvCell(t.category), csvCell(acc), csvCell(t.amount), csvCell(t.note)]);
           });
-          const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `Hikami_Cashflow_${todayISO()}.csv`;
-          a.click();
+          saveDownload(`Hikami_Cashflow_${todayISO()}.csv`, 'text/csv;charset=utf-8;', rows.map(r => r.join(',')).join('\n'));
           showToast('File Excel (.CSV) berhasil diunduh!');
         };
       }
       if (document.getElementById('export-pdf-btn')) {
-        document.getElementById('export-pdf-btn').onclick = () => { window.print(); };
+        document.getElementById('export-pdf-btn').onclick = () => {
+          if (window.HikamiAndroid && typeof window.HikamiAndroid.printPage === 'function') {
+            window.HikamiAndroid.printPage();
+          } else {
+            window.print();
+          }
+        };
       }
 
       // Settings
@@ -2081,12 +2095,46 @@
           delete safeExport.pinCode;
           delete safeExport.pinHash;
           delete safeExport.pinSalt;
-          const blob = new Blob([JSON.stringify(safeExport, null, 2)], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `hikami_cashflow_backup_${todayISO()}.json`;
-          a.click();
+          saveDownload(`hikami_cashflow_backup_${todayISO()}.json`, 'application/json', JSON.stringify(safeExport, null, 2));
           showToast('Backup JSON berhasil diunduh');
+        };
+      }
+      if (document.getElementById('import-json-btn') && document.getElementById('import-json-file')) {
+        const fileIn = document.getElementById('import-json-file');
+        document.getElementById('import-json-btn').onclick = () => fileIn.click();
+        fileIn.onchange = (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result || '{}'));
+              if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions)) {
+                showToast('Format file backup JSON tidak valid');
+                return;
+              }
+              const keepPin = {
+                pinEnabled: state.pinEnabled,
+                pinHash: state.pinHash,
+                pinSalt: state.pinSalt,
+                pinLength: state.pinLength
+              };
+              delete parsed.pinCode;
+              delete parsed.pinHash;
+              delete parsed.pinSalt;
+              delete parsed.pinLength;
+              delete parsed.pinEnabled;
+              state = { ...structuredClone(DEFAULT_STATE), ...parsed, ...keepPin };
+              saveState();
+              applyTheme();
+              showToast('Backup JSON berhasil dipulihkan');
+              render();
+            } catch (err) {
+              showToast('Gagal membaca file JSON');
+            }
+          };
+          reader.readAsText(f);
+          fileIn.value = '';
         };
       }
       if (document.getElementById('reset-demo-btn')) {
