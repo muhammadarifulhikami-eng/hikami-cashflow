@@ -3023,7 +3023,6 @@
             };
             state.familyMembers.push(member);
             saveState();
-            closeModal();
             if (sbClient && sbUser && state.workspaceId) {
               try {
                 await sbClient.from('workspace_members').upsert({
@@ -3035,28 +3034,22 @@
                 }, { onConflict: 'workspace_id,email' });
               } catch (e) {}
             }
-            if (state.appsScriptUrl) {
-              try {
-                await fetch(state.appsScriptUrl, {
-                  method: 'POST',
-                  mode: 'no-cors',
-                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                  body: JSON.stringify({
-                    name: member.name,
-                    email: member.email,
-                    access: member.access,
-                    invitedAt: new Date().toISOString(),
-                    appUrl: 'https://hikami-cashflow.vercel.app/'
-                  })
-                });
-                showToast(`Undangan dikirim ke ${member.email} via Apps Script`);
-              } catch (err) {
-                showToast('Anggota disimpan, gagal kirim ke Apps Script', 'error');
-              }
-            } else {
-              showToast('Anggota disimpan. Isi URL Apps Script di Pengaturan agar email terkirim otomatis.', 'info');
-            }
+            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Buka: https://hikami-cashflow.vercel.app/\n2. Klik *Daftar Akun* menggunakan email: ${member.email}\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!`;
             render();
+            openModal(`
+              <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Undangan Siap Dikirim!</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Akses untuk <strong>${escapeHtml(member.email)}</strong> sudah disiapkan. Kirimkan pesan undangan ini ke WhatsApp pasangan/teman Anda:</p>
+              <textarea id="inv-msg-box" readonly rows="5" class="w-full p-3 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-navy-800 text-xs leading-relaxed">${escapeHtml(inviteMsg)}</textarea>
+              <div class="flex flex-wrap justify-end gap-2 mt-4">
+                <button type="button" id="inv-close-btn" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Tutup</button>
+                <button type="button" id="inv-copy-btn" class="px-3.5 py-2 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Salin Pesan</button>
+                <a href="https://wa.me/?text=${encodeURIComponent(inviteMsg)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5">Kirim via WhatsApp ↗</a>
+              </div>
+            `);
+            document.getElementById('inv-close-btn').onclick = closeModal;
+            document.getElementById('inv-copy-btn').onclick = () => {
+              navigator.clipboard?.writeText(inviteMsg).then(() => showToast('Pesan undangan disalin!')).catch(() => {});
+            };
           };
         };
       }
