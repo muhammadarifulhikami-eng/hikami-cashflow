@@ -735,7 +735,14 @@
       const iv = crypto.getRandomValues(new Uint8Array(12));
       const pt = new TextEncoder().encode(JSON.stringify(obj));
       const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pt);
-      const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const toB64 = (buf) => {
+        const u8 = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < u8.length; i += 8192) {
+          bin += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+        }
+        return btoa(bin);
+      };
       return { _enc: 'AES-256-GCM', iv: toB64(iv), data: toB64(ct) };
     }
 
@@ -743,7 +750,12 @@
       if (!payload || typeof payload !== 'object') return null;
       if (!payload._enc) return payload;
       if (!window.crypto || !crypto.subtle || !secret) return null;
-      const fromB64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+      const fromB64 = (s) => {
+        const bin = atob(s);
+        const u8 = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        return u8;
+      };
       const key = await deriveAesKey(secret);
       const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(payload.iv) }, key, fromB64(payload.data));
       return JSON.parse(new TextDecoder().decode(pt));
@@ -780,20 +792,43 @@
       render();
     }
 
+    let lastCloudSyncText = 'Belum tersinkron';
+
+    async function pushCloudNow(showErrToast = true) {
+      if (!sbClient || !sbUser || !state.workspaceId || sbRole === 'Hanya Lihat') return false;
+      try {
+        const encrypted = await encryptCloudJson(buildCloudPayload(), state.workspaceId);
+        const { error } = await sbClient
+          .from('workspace_states')
+          .upsert(
+            {
+              workspace_id: state.workspaceId,
+              state_json: encrypted,
+              updated_by: sbUser.id,
+              updated_at: new Date().toISOString()
+            },
+            { onConflict: 'workspace_id' }
+          );
+        if (error) {
+          console.error('Cloud push error:', error);
+          lastCloudSyncText = 'Gagal sync: ' + error.message;
+          if (showErrToast) showToast('Gagal simpan ke database: ' + error.message, 'error');
+          return false;
+        }
+        lastCloudSyncText = 'Tersimpan di Cloud • ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        return true;
+      } catch (e) {
+        console.error('Cloud push exception:', e);
+        lastCloudSyncText = 'Gagal sync: ' + (e.message || 'Error');
+        if (showErrToast) showToast('Gagal enkripsi/simpan ke database: ' + (e.message || e), 'error');
+        return false;
+      }
+    }
+
     function scheduleCloudPush() {
       if (!sbClient || !sbUser || !state.workspaceId || sbRole === 'Hanya Lihat') return;
       clearTimeout(sbPushTimer);
-      sbPushTimer = setTimeout(async () => {
-        try {
-          const encrypted = await encryptCloudJson(buildCloudPayload(), state.workspaceId);
-          await sbClient.from('workspace_states').upsert({
-            workspace_id: state.workspaceId,
-            state_json: encrypted,
-            updated_by: sbUser.id,
-            updated_at: new Date().toISOString()
-          });
-        } catch (e) {}
-      }, 650);
+      sbPushTimer = setTimeout(() => { pushCloudNow(true); }, 300);
     }
 
     async function syncWorkspaceFromCloud() {
@@ -835,23 +870,23 @@
           }));
         }
 
-        const { data: stRow } = await sbClient
+        const { data: stRow, error: stErr } = await sbClient
           .from('workspace_states')
-          .select('state_json')
+          .select('state_json, updated_at')
           .eq('workspace_id', wsId)
           .maybeSingle();
 
-        const decrypted = stRow?.state_json ? await decryptCloudJson(stRow.state_json, wsId).catch(() => null) : null;
+        if (stErr) {
+          console.error('Cloud fetch error:', stErr);
+          showToast('Gagal mengambil data cloud: ' + stErr.message, 'error');
+        }
+
+        const decrypted = stRow?.state_json ? await decryptCloudJson(stRow.state_json, wsId).catch((err) => { console.error('Decrypt err:', err); return null; }) : null;
         if (decrypted && Array.isArray(decrypted.accounts)) {
           applyCloudPayload(decrypted);
+          lastCloudSyncText = 'Tersinkron dari Cloud • ' + new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
         } else {
-          const encrypted = await encryptCloudJson(buildCloudPayload(), wsId);
-          await sbClient.from('workspace_states').upsert({
-            workspace_id: wsId,
-            state_json: encrypted,
-            updated_by: sbUser.id,
-            updated_at: new Date().toISOString()
-          });
+          await pushCloudNow(true);
         }
 
         if (sbChannel) sbClient.removeChannel(sbChannel);
@@ -2063,13 +2098,14 @@
               </div>
               <button type="button" id="edit-fx-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Ubah Kurs</button>
             </div>
-            <div class="flex items-center justify-between py-2">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
               <div>
                 <p class="text-sm font-semibold text-navy-900 dark:text-white">Data &amp; Cadangan Pribadi</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400">Simpan cadangan file pribadi Anda atau hapus seluruh data di perangkat ini</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Status Database: <strong>${escapeHtml(lastCloudSyncText)}</strong></p>
               </div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" id="export-json-btn" class="px-3 py-1.5 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Ekspor Backup</button>
+                ${sbUser ? `<button type="button" id="backup-cloud-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Cadangkan ke Cloud</button>` : ''}
+                <button type="button" id="export-json-btn" class="px-3 py-1.5 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Ekspor File</button>
                 <button type="button" id="import-json-btn" class="px-3 py-1.5 rounded-xl border border-emerald-500 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">Pulihkan</button>
                 <input type="file" id="import-json-file" accept=".json,application/json" class="hidden" />
                 <button type="button" id="reset-demo-btn" class="px-3 py-1.5 rounded-xl bg-rose-500 text-white text-xs font-semibold">Hapus Data</button>
@@ -3026,6 +3062,15 @@
       }
       if (document.getElementById('change-pin-btn')) {
         document.getElementById('change-pin-btn').onclick = () => openSetPinModal(true, 'PIN keamanan diperbarui');
+      }
+      if (document.getElementById('backup-cloud-btn')) {
+        document.getElementById('backup-cloud-btn').onclick = async () => {
+          const ok = await pushCloudNow(true);
+          if (ok) {
+            showToast('Seluruh data berhasil dicadangkan ke database Cloud!');
+            render();
+          }
+        };
       }
       if (document.getElementById('export-json-btn')) {
         document.getElementById('export-json-btn').onclick = () => {
