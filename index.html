@@ -166,8 +166,16 @@
           <input name="email" type="email" required autocomplete="email" placeholder="nama@email.com" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
         </div>
         <div>
-          <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
-          <input name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
+            <button type="button" id="auth-forgot-btn" class="text-[11px] font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Lupa Password?</button>
+          </div>
+          <div class="relative mt-1">
+            <input id="auth-pw-input" name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+            <button type="button" id="auth-toggle-pw" aria-label="Lihat Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-skybrand-500">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <p id="auth-main-err" class="text-xs text-rose-500 min-h-[16px]"></p>
         <button type="submit" id="auth-main-submit" class="w-full py-2.5 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white font-bold text-sm shadow-lg shadow-skybrand-500/25 transition">Masuk ke Akun</button>
@@ -310,8 +318,16 @@
           <input name="email" type="email" required autocomplete="email" placeholder="nama@email.com" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
         </div>
         <div>
-          <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
-          <input name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
+            <button type="button" id="auth-forgot-btn" class="text-[11px] font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Lupa Password?</button>
+          </div>
+          <div class="relative mt-1">
+            <input id="auth-pw-input" name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+            <button type="button" id="auth-toggle-pw" aria-label="Lihat Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-skybrand-500">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <p id="auth-main-err" class="text-xs text-rose-500 min-h-[16px]"></p>
         <button type="submit" id="auth-main-submit" class="w-full py-2.5 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white font-bold text-sm shadow-lg shadow-skybrand-500/25 transition">Masuk ke Akun</button>
@@ -376,8 +392,16 @@
           <input name="email" type="email" required autocomplete="email" placeholder="nama@email.com" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
         </div>
         <div>
-          <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
-          <input name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full mt-1 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Password</label>
+            <button type="button" id="auth-forgot-btn" class="text-[11px] font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Lupa Password?</button>
+          </div>
+          <div class="relative mt-1">
+            <input id="auth-pw-input" name="password" type="password" required minlength="8" autocomplete="current-password" placeholder="Min. 8 karakter (huruf &amp; angka)" class="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+            <button type="button" id="auth-toggle-pw" aria-label="Lihat Password" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-skybrand-500">
+              <i data-lucide="eye" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
         <p id="auth-main-err" class="text-xs text-rose-500 min-h-[16px]"></p>
         <button type="submit" id="auth-main-submit" class="w-full py-2.5 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white font-bold text-sm shadow-lg shadow-skybrand-500/25 transition">Masuk ke Akun</button>
@@ -747,6 +771,35 @@
       }
       try {
         sbClient = window.supabase.createClient(state.supabaseUrl, state.supabaseKey);
+        sbClient.auth.onAuthStateChange((event) => {
+          if (event === 'PASSWORD_RECOVERY') {
+            openModal(`
+              <h3 class="text-base font-bold text-navy-900 dark:text-white mb-2">Buat Password Baru</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Masukkan password baru minimal 8 karakter (kombinasi huruf &amp; angka).</p>
+              <form id="reset-pw-form" class="space-y-3 text-sm">
+                <input name="newPassword" type="password" required minlength="8" placeholder="Password baru" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+                <p id="rp-err" class="text-xs text-rose-500 min-h-[16px]"></p>
+                <div class="flex justify-end gap-2">
+                  <button type="button" id="rp-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Password</button>
+                </div>
+              </form>
+            `);
+            document.getElementById('rp-cancel').onclick = closeModal;
+            document.getElementById('reset-pw-form').onsubmit = async (ev) => {
+              ev.preventDefault();
+              const npw = String(new FormData(ev.target).get('newPassword') || '');
+              const chk = validateStrongPassword(npw);
+              if (!chk.ok) { document.getElementById('rp-err').textContent = chk.msg; return; }
+              const { error } = await sbClient.auth.updateUser({ password: npw });
+              if (error) { document.getElementById('rp-err').textContent = error.message; return; }
+              closeModal();
+              document.getElementById('auth-overlay')?.classList.add('hidden');
+              showToast('Password baru berhasil disimpan!');
+              await syncWorkspaceFromCloud();
+            };
+          }
+        });
         const { data } = await sbClient.auth.getUser();
         sbUser = data?.user || null;
         updateCloudBadge();
@@ -764,6 +817,7 @@
       window._authMode = mode;
       const isReg = mode === 'register';
       document.getElementById('auth-register-fields')?.classList.toggle('hidden', !isReg);
+      document.getElementById('auth-forgot-btn')?.classList.toggle('hidden', isReg);
       document.getElementById('auth-main-submit').textContent = isReg ? 'Daftar Akun Aman' : 'Masuk ke Akun';
       document.getElementById('auth-tab-login').className = `py-2 rounded-xl text-xs font-bold transition ${!isReg ? 'bg-skybrand-500 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'}`;
       document.getElementById('auth-tab-register').className = `py-2 rounded-xl text-xs font-bold transition ${isReg ? 'bg-skybrand-500 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300'}`;
@@ -3375,6 +3429,28 @@
     }
     document.getElementById('auth-tab-login').onclick = () => showAuthOverlay('login');
     document.getElementById('auth-tab-register').onclick = () => showAuthOverlay('register');
+    document.getElementById('auth-toggle-pw').onclick = () => {
+      const inp = document.getElementById('auth-pw-input');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      const btn = document.getElementById('auth-toggle-pw');
+      if (btn) btn.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+    };
+    document.getElementById('auth-forgot-btn').onclick = async () => {
+      const errEl = document.getElementById('auth-main-err');
+      errEl.textContent = '';
+      if (!sbClient) { errEl.textContent = 'Koneksi server belum siap.'; return; }
+      const email = String(document.querySelector('#auth-main-form input[name="email"]')?.value || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errEl.textContent = 'Masukkan email Anda terlebih dahulu di kolom Email.';
+        return;
+      }
+      const { error } = await sbClient.auth.resetPasswordForEmail(email, { redirectTo: 'https://hikami-cashflow.vercel.app/' });
+      if (error) { errEl.textContent = error.message; return; }
+      showToast(`Link reset password dikirim ke ${email}. Cek inbox/spam.`);
+    };
     document.getElementById('auth-guest-btn').onclick = () => {
       try { sessionStorage.setItem('hc_guest', '1'); } catch (e) {}
       document.getElementById('auth-overlay').classList.add('hidden');
@@ -3417,7 +3493,13 @@
         await syncWorkspaceFromCloud();
       } else {
         const res = await sbClient.auth.signInWithPassword({ email, password });
-        if (res.error) { errEl.textContent = 'Email atau password salah.'; return; }
+        if (res.error) {
+          const msg = String(res.error.message || '').toLowerCase();
+          errEl.textContent = msg.includes('confirm')
+            ? 'Email belum diverifikasi. Cek inbox/spam Anda untuk klik link aktivasi.'
+            : 'Email atau password salah.';
+          return;
+        }
         sbUser = res.data?.user || null;
         document.getElementById('auth-overlay').classList.add('hidden');
         showToast('Berhasil masuk!');
