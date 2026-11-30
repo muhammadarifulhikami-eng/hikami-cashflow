@@ -2449,6 +2449,11 @@
     if (state.pinCode && !state.pinHash) {
       setNewPin(state.pinCode).catch(() => {});
     }
+    if (state.pinEnabled && !state.pinHash && !state.pinCode) {
+      state.pinEnabled = false;
+      isUnlocked = true;
+      saveState();
+    }
     applyTheme();
     updatePrivacyUI();
     render();
