@@ -313,6 +313,21 @@
           if (window.lucide) lucide.createIcons();
         }
       }
+      // Also update Sidebar Profile Card
+      const sbName = document.getElementById('sidebar-profile-name');
+      const sbRoleEl = document.getElementById('sidebar-profile-role');
+      const sbAv = document.getElementById('sidebar-profile-avatar');
+      if (sbName) sbName.textContent = sbUser ? (sbUser.user_metadata?.full_name || firstName || 'Akun') : 'Masuk Akun';
+      if (sbRoleEl) sbRoleEl.textContent = sbUser ? `${currentWorkspaceName} · ${sbRole}` : 'Klik untuk masuk / daftar';
+      if (sbAv) {
+        const dotHtml = `<span id="sidebar-cloud-dot" class="${!sbUser && navigator.onLine ? 'hidden ' : ''}-bottom-0.5 -right-0.5 absolute w-2.5 h-2.5 rounded-full ${!navigator.onLine || syncStatus === 'offline' || syncStatus === 'error' ? 'bg-rose-500' : syncStatus === 'syncing' ? 'bg-amber-400 animate-pulse' : 'bg-emerald-500'} ring-2 ring-white dark:ring-navy-900"></span>`;
+        if (sbUser && typeof render3DAvatarSvg === 'function') {
+          sbAv.innerHTML = render3DAvatarSvg(sbUser.user_metadata?.avatar_id || 'm-01', 'w-8 h-8') + dotHtml;
+        } else {
+          sbAv.innerHTML = '<i data-lucide="user-check" class="w-5 h-5 text-skybrand-500"></i>' + dotHtml;
+          if (window.lucide) lucide.createIcons();
+        }
+      }
     }
 
     function validateFullName(name) {

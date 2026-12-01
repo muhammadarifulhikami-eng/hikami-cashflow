@@ -639,7 +639,7 @@
               : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 hover:text-navy-900 dark:hover:text-white font-medium'
           }">
             <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
-            <span class="truncate">${lbl}</span>
+            <span class="sb-hide-collapsed truncate">${lbl}</span>
           </button>`;
       }).join('');
       document.getElementById('desktop-nav').innerHTML = html;
@@ -2149,7 +2149,31 @@
         };
       }
       document.querySelectorAll('[data-del-biz]').forEach(btn => {
-        btn.onclick = () => { state.businessEntries = state.businessEntries.filter(b => b.id !== btn.dataset.delBiz); saveState(); render(); };
+        btn.onclick = () => {
+          if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+          const id = btn.dataset.delBiz;
+          const item = state.businessEntries.find(b => b.id === id);
+          if (!item) return;
+          openModal(`
+            <div class="space-y-3 text-sm">
+              <div class="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                <h3 class="text-base font-bold">Hapus Catatan Bisnis?</h3>
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-300">Catatan <strong>${escapeHtml(item.item)}</strong> (${formatRp(item.amount)}) akan dihapus dari pembukuan bisnis.</p>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="del-biz-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="button" id="del-biz-confirm" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold">Ya, Hapus</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('del-biz-cancel').onclick = closeModal;
+          document.getElementById('del-biz-confirm').onclick = () => {
+            state.businessEntries = state.businessEntries.filter(b => b.id !== id);
+            logActivity('Bisnis', `Menghapus catatan bisnis "${item.item}" (${formatRp(item.amount)})`);
+            saveState(); closeModal(); showToast('Catatan bisnis dihapus'); render();
+          };
+        };
       });
 
       // FX Rates modal
@@ -2264,6 +2288,21 @@
     }
 
     document.getElementById('header-cloud-btn').onclick = openCloudAuthModal;
+    if (document.getElementById('sidebar-profile-btn')) {
+      document.getElementById('sidebar-profile-btn').onclick = openCloudAuthModal;
+    }
+    if (document.getElementById('sidebar-collapse-btn')) {
+      document.getElementById('sidebar-collapse-btn').onclick = () => {
+        const sb = document.getElementById('desktop-sidebar');
+        const main = document.getElementById('main-area');
+        const icon = document.getElementById('sidebar-collapse-icon');
+        if (!sb || !main) return;
+        const collapsed = sb.classList.toggle('is-collapsed');
+        main.classList.toggle('md:pl-64', !collapsed);
+        main.classList.toggle('md:pl-[5.25rem]', collapsed);
+        if (icon) icon.classList.toggle('rotate-180', collapsed);
+      };
+    }
     document.getElementById('header-notif-btn').onclick = openNotificationsModal;
     document.getElementById('header-guide-btn').onclick = openGuideModal;
     if (document.getElementById('mobile-drawer-guide-btn')) {
@@ -2476,6 +2515,7 @@
         applyTheme();
         saveState();
         updateCapsuleToggles();
+        render();
       };
     });
 

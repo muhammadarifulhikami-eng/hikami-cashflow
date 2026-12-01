@@ -771,7 +771,7 @@
               </div>
               <div class="flex items-center gap-3 shrink-0">
                 <span class="text-sm font-bold tabular-nums whitespace-nowrap ${b.kind === 'omzet' ? 'text-emerald-600 dark:text-emerald-400' : 'text-navy-900 dark:text-white'}">${b.kind === 'omzet' ? '+' : '-'}${formatRp(b.amount)}</span>
-                <button type="button" data-del-biz="${b.id}" class="text-xs text-slate-400 hover:text-rose-500">Hapus</button>
+                ${!isReadOnly() ? `<button type="button" data-del-biz="${b.id}" title="Hapus Catatan Bisnis" class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
               </div>
             </div>`).join('')}
         </div>
@@ -894,33 +894,56 @@
       `;
     }
 
-    // ==================== CHARTS ====================
+    // ==================== CHARTS (3D GLASSMORPHISM) ====================
+    const shadow3DPlugin = {
+      id: 'shadow3DPlugin',
+      beforeDatasetDraw(chart) {
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.shadowColor = state.theme === 'dark' ? 'rgba(56, 189, 248, 0.28)' : 'rgba(15, 23, 42, 0.22)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 6;
+      },
+      afterDatasetDraw(chart) {
+        chart.ctx.restore();
+      }
+    };
+
     function initChartsForTab(tab) {
       if (!window.Chart) return;
       const isDark = state.theme === 'dark';
-      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.08)';
-      const textColor = isDark ? '#cbd5e1' : '#475569';
+      const gridColor = isDark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)';
+      const textColor = isDark ? '#f1f5f9' : '#0f172a';
 
       if (tab === 'dashboard') {
         const m = computeMetrics();
         const ctx1 = document.getElementById('chart-cashflow');
         if (ctx1) {
+          const c = ctx1.getContext('2d');
+          const gIn = c.createLinearGradient(0, 0, 0, 240);
+          gIn.addColorStop(0, '#38bdf8');
+          gIn.addColorStop(1, '#0284c7');
+          const gOut = c.createLinearGradient(0, 0, 0, 240);
+          gOut.addColorStop(0, '#6366f1');
+          gOut.addColorStop(1, '#1e3a8a');
           charts.cashflow = new Chart(ctx1, {
             type: 'bar',
+            plugins: [shadow3DPlugin],
             data: {
               labels: ['Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov'],
               datasets: [
-                { label: 'Pemasukan', data: [11200000, 12100000, 11800000, 12900000, 13400000, m.incomeTotal], backgroundColor: '#38bdf8', borderRadius: 6 },
-                { label: 'Pengeluaran', data: [5100000, 5600000, 4900000, 5300000, 5800000, m.expensePure], backgroundColor: '#1e3a8a', borderRadius: 6 }
+                { label: t('Pemasukan', 'Income'), data: [11200000, 12100000, 11800000, 12900000, 13400000, m.incomeTotal], backgroundColor: gIn, borderRadius: 10, borderSkipped: false },
+                { label: t('Pengeluaran', 'Expense'), data: [5100000, 5600000, 4900000, 5300000, 5800000, m.expensePure], backgroundColor: gOut, borderRadius: 10, borderSkipped: false }
               ]
             },
             options: {
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { labels: { color: textColor } } },
+              plugins: { legend: { labels: { color: textColor, font: { weight: '600', size: 12 } } } },
               scales: {
-                x: { grid: { display: false }, ticks: { color: textColor } },
-                y: { grid: { color: gridColor }, ticks: { color: textColor } }
+                x: { grid: { display: false }, ticks: { color: textColor, font: { weight: '600' } } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor, font: { weight: '600' } } }
               }
             }
           });
@@ -934,18 +957,22 @@
           });
           charts.donut = new Chart(ctx2, {
             type: 'doughnut',
+            plugins: [shadow3DPlugin],
             data: {
               labels: Object.keys(catMap),
               datasets: [{
                 data: Object.values(catMap),
-                backgroundColor: ['#0ea5e9', '#1e3a8a', '#38bdf8', '#0284c7', '#7dd3fc', '#64748b'],
-                borderWidth: 0
+                backgroundColor: ['#0ea5e9', '#6366f1', '#38bdf8', '#10b981', '#f59e0b', '#64748b'],
+                borderColor: isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.9)',
+                borderWidth: 2.5,
+                hoverOffset: 8
               }]
             },
             options: {
+              cutout: '62%',
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11 } } } }
+              plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: '600' } } } }
             }
           });
         }
@@ -956,18 +983,22 @@
         if (ctxInv) {
           charts.inv = new Chart(ctxInv, {
             type: 'doughnut',
+            plugins: [shadow3DPlugin],
             data: {
               labels: state.investments.map(i => i.category),
               datasets: [{
                 data: state.investments.map(i => i.currentValue),
-                backgroundColor: ['#0ea5e9', '#1e3a8a', '#38bdf8', '#0369a1', '#7dd3fc'],
-                borderWidth: 0
+                backgroundColor: ['#0ea5e9', '#6366f1', '#10b981', '#38bdf8', '#f59e0b'],
+                borderColor: isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.9)',
+                borderWidth: 2.5,
+                hoverOffset: 8
               }]
             },
             options: {
+              cutout: '62%',
               responsive: true,
               maintainAspectRatio: false,
-              plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12 } } }
+              plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: '600' } } } }
             }
           });
         }

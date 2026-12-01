@@ -134,26 +134,46 @@
 
   <!-- App Shell -->
   <div id="app-shell" class="min-h-screen flex flex-col md:flex-row">
-    <!-- Desktop Sidebar (Adaptive Liquid Glassmorphism) -->
-    <aside class="no-print hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-30">
-      <div class="flex items-center gap-3 px-5 h-16 border-b border-slate-200/60 dark:border-white/10">
-        <img src="/icon-192.png" alt="Hikami Cashflow" class="w-10 h-10 rounded-xl shadow-md object-cover shrink-0" />
-        <div>
-          <span class="font-bold text-base tracking-tight text-navy-900 dark:text-white block leading-tight">Hikami Cashflow</span>
-          <span class="text-[11px] text-skybrand-600 dark:text-skybrand-300 font-medium">Personal, Family &amp; UMKM</span>
+    <!-- Desktop Sidebar (Collapsible Adaptive Liquid Glassmorphism + Profile Bar) -->
+    <aside id="desktop-sidebar" class="no-print hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 z-30 transition-all duration-300 ease-out">
+      <div class="sb-brand-row flex items-center justify-between gap-2 px-4 h-16 border-b border-slate-200/60 dark:border-white/10">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="/icon-192.png" alt="Hikami Cashflow" class="w-9 h-9 rounded-xl shadow-md object-cover shrink-0" />
+          <div class="sb-hide-collapsed min-w-0">
+            <span class="font-bold text-sm tracking-tight text-navy-900 dark:text-white block leading-tight truncate">Hikami Cashflow</span>
+            <span class="text-[10px] text-skybrand-600 dark:text-skybrand-300 font-medium block truncate">Personal, Family &amp; UMKM</span>
+          </div>
         </div>
+        <button type="button" id="sidebar-collapse-btn" title="Kecilkan / Perbesar Menu" class="glass-pill-3d w-7 h-7 rounded-full flex items-center justify-center text-navy-900 dark:text-white shrink-0">
+          <i data-lucide="chevron-left" id="sidebar-collapse-icon" class="w-4 h-4 transition-transform duration-300"></i>
+        </button>
       </div>
 
-      <nav id="desktop-nav" class="flex-1 overflow-y-auto px-3 py-4 space-y-1 text-sm">
+      <!-- Profile Card in Sidebar Menu Bar -->
+      <div class="px-3 pt-3">
+        <button type="button" id="sidebar-profile-btn" title="Profil &amp; Akun" class="glass-pill-3d w-full p-2.5 rounded-2xl flex items-center gap-2.5 text-left transition">
+          <span id="sidebar-profile-avatar" class="relative inline-flex items-center justify-center shrink-0">
+            <i data-lucide="user-check" class="w-5 h-5 text-skybrand-500"></i>
+            <span id="sidebar-cloud-dot" class="hidden -bottom-0.5 -right-0.5 absolute w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-navy-900"></span>
+          </span>
+          <div class="sb-hide-collapsed min-w-0 flex-1">
+            <p id="sidebar-profile-name" class="text-xs font-bold text-navy-900 dark:text-white truncate">Masuk Akun</p>
+            <p id="sidebar-profile-role" class="text-[10px] text-slate-500 dark:text-slate-300 truncate">Klik untuk profil &amp; sync</p>
+          </div>
+          <i data-lucide="chevron-right" class="sb-hide-collapsed w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+        </button>
+      </div>
+
+      <nav id="desktop-nav" class="flex-1 overflow-y-auto px-3 py-3 space-y-1 text-sm">
         <!-- Populated by JS -->
       </nav>
 
-      <div class="p-4 border-t border-slate-200/60 dark:border-white/10 space-y-2.5">
+      <div class="p-3 border-t border-slate-200/60 dark:border-white/10 space-y-2">
         <button type="button" id="sidebar-quick-add" class="glass-btn-3d w-full py-2.5 px-3 rounded-xl bg-skybrand-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
-          <i data-lucide="plus-circle" class="w-4 h-4"></i>
-          <span>Catat Transaksi</span>
+          <i data-lucide="plus-circle" class="w-4 h-4 shrink-0"></i>
+          <span class="sb-hide-collapsed">Catat Transaksi</span>
         </button>
-        <div class="flex items-center justify-between gap-2 pt-1">
+        <div class="sb-hide-collapsed flex items-center justify-between gap-2 pt-1">
           <div class="inline-flex items-center p-0.5 rounded-full bg-white/60 dark:bg-white/10 border border-slate-200/70 dark:border-white/15 text-[11px] font-bold">
             <button type="button" data-set-lang="id" class="lang-cap-btn px-2.5 py-1 rounded-full transition">ID</button>
             <button type="button" data-set-lang="en" class="lang-cap-btn px-2.5 py-1 rounded-full transition">EN</button>
@@ -163,12 +183,12 @@
             <button type="button" data-set-theme="dark" class="theme-cap-btn px-2.5 py-1 rounded-full transition flex items-center gap-1"><i data-lucide="moon" class="w-3 h-3"></i><span>Dark</span></button>
           </div>
         </div>
-        <p class="text-[10px] text-center text-slate-400 dark:text-slate-500 pt-1 tracking-wide">&copy; HIKAMI-DEV | ひかみ</p>
+        <p class="sb-hide-collapsed text-[10px] text-center text-slate-500 dark:text-slate-400 pt-0.5 tracking-wide">&copy; HIKAMI-DEV | ひかみ</p>
       </div>
     </aside>
 
     <!-- Main Area -->
-    <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-20 md:pb-0">
+    <div id="main-area" class="flex-1 md:pl-64 flex flex-col min-h-screen pb-24 md:pb-0 transition-all duration-300 ease-out">
       <!-- Top Header -->
       <header class="no-print sticky top-0 z-20 bg-white/90 dark:bg-navy-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 h-16 px-4 md:px-6 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
@@ -195,8 +215,8 @@
             <span class="hidden md:inline theme-label">Mode Malam</span>
           </button>
 
-          <!-- Account Pill -->
-          <button type="button" id="header-cloud-btn" title="Akun & Keamanan" class="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/60 dark:border-white/15 bg-white/50 dark:bg-white/10 hover:bg-white/75 dark:hover:bg-white/15 text-xs font-medium text-navy-900 dark:text-slate-200 transition">
+          <!-- Account Pill (Mobile Header; on Desktop moved into Sidebar Menu Bar) -->
+          <button type="button" id="header-cloud-btn" title="Akun & Keamanan" class="md:hidden relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-white/60 dark:border-white/15 bg-white/50 dark:bg-white/10 hover:bg-white/75 dark:hover:bg-white/15 text-xs font-medium text-navy-900 dark:text-slate-200 transition">
             <span id="header-cloud-avatar" class="inline-flex items-center justify-center"><i data-lucide="user-check" class="w-4 h-4 text-skybrand-500"></i></span>
             <span class="hidden sm:inline" id="header-cloud-label">Masuk</span>
             <span id="header-cloud-dot" class="hidden w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -310,21 +330,21 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation (Floating Liquid Glass Pill) -->
+  <!-- Mobile Bottom Navigation (Floating Liquid Glass Pill + Protruding 3D Glowing Center Button) -->
   <nav id="mobile-bottom-nav" class="no-print md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-md rounded-full h-16 z-30 px-2 flex items-center justify-around">
-    <button type="button" data-nav="dashboard" title="Dashboard" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+    <button type="button" data-nav="dashboard" title="Dashboard" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition-all duration-300">
       <i data-lucide="home" class="w-5 h-5"></i>
     </button>
-    <button type="button" data-nav="transactions" title="Transaksi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+    <button type="button" data-nav="transactions" title="Transaksi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition-all duration-300">
       <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
     </button>
-    <button type="button" id="mobile-fab-add" title="Catat Transaksi" class="glass-btn-3d w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-skybrand-600 text-white shadow-lg shadow-blue-500/40 flex items-center justify-center shrink-0">
+    <button type="button" id="mobile-fab-add" title="Catat Transaksi" class="-mt-6 w-14 h-12 rounded-2xl bg-gradient-to-br from-blue-500 via-sky-500 to-indigo-600 text-white shadow-[0_10px_28px_rgba(37,99,235,0.65)] ring-2 ring-white/85 flex items-center justify-center shrink-0 transition-all duration-300 hover:scale-105 active:scale-95">
       <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
-    <button type="button" data-nav="investments" title="Investasi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+    <button type="button" data-nav="investments" title="Investasi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition-all duration-300">
       <i data-lucide="trending-up" class="w-5 h-5"></i>
     </button>
-    <button type="button" data-nav="reports" title="AI & PDF" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+    <button type="button" data-nav="reports" title="AI & PDF" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition-all duration-300">
       <i data-lucide="sparkles" class="w-5 h-5"></i>
     </button>
   </nav>
