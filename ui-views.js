@@ -764,13 +764,13 @@
         <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
           ${state.businessEntries.map(b => `
             <div class="p-4 flex items-center justify-between gap-3">
-              <div>
+              <div class="min-w-0">
                 <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${b.kind === 'omzet' ? 'bg-skybrand-100 text-skybrand-700 dark:bg-skybrand-500/20 dark:text-skybrand-300' : 'bg-slate-100 text-slate-700 dark:bg-navy-800 dark:text-slate-300'}">${b.kind}</span>
-                <p class="text-sm font-semibold text-navy-900 dark:text-white mt-1">${escapeHtml(b.item)}</p>
+                <p class="text-sm font-semibold text-navy-900 dark:text-white mt-1 truncate">${escapeHtml(b.item)}</p>
                 <p class="text-xs text-slate-400">${b.date}</p>
               </div>
-              <div class="flex items-center gap-3">
-                <span class="text-sm font-bold tabular-nums ${b.kind === 'omzet' ? 'text-emerald-600 dark:text-emerald-400' : 'text-navy-900 dark:text-white'}">${b.kind === 'omzet' ? '+' : '-'}${formatRp(b.amount)}</span>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="text-sm font-bold tabular-nums whitespace-nowrap ${b.kind === 'omzet' ? 'text-emerald-600 dark:text-emerald-400' : 'text-navy-900 dark:text-white'}">${b.kind === 'omzet' ? '+' : '-'}${formatRp(b.amount)}</span>
                 <button type="button" data-del-biz="${b.id}" class="text-xs text-slate-400 hover:text-rose-500">Hapus</button>
               </div>
             </div>`).join('')}
