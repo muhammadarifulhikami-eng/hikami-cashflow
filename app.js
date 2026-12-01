@@ -371,6 +371,7 @@
       'Semua Tgl': 'All Dates', 'Bulan Ini': 'This Month', 'Bulan Lalu': 'Last Month', 'Custom': 'Custom',
       'Import CSV': 'Import CSV', 'Split Bill': 'Split Bill', 'Tambah Manual': 'Add Manual',
       'Disiplin Budget': 'Budget Discipline', 'Atur Limit': 'Set Limit',
+      'Transaksi': 'Transactions', 'AI & PDF': 'AI & PDF', 'Catat Transaksi': 'Add Transaction',
       'Total Saldo Likuid': 'Total Liquid Balance', 'Transfer Antar Akun': 'Transfer Between Accounts',
       '+ Tambah Akun': '+ Add Account', 'Edit Saldo': 'Edit Balance', 'Hapus': 'Delete',
       'Total Beban Tagihan & Langganan Rutin': 'Total Monthly Recurring Bills', '+ Tambah Tagihan': '+ Add Bill',
@@ -415,7 +416,7 @@
 
     function queueAutoTranslate(orig) {
       const s = String(orig || '').trim();
-      if (!s || s.length < 3 || s.length > 140 || /^[0-9Rp$.,+\-:%\s/·•()]+$/.test(s)) return;
+      if (!s || s.length < 3 || s.length > 260 || /^[0-9Rp$.,+\-:%\s/·•()]+$/.test(s)) return;
       if (EN_EXACT[s] || _trCache[s] || _trPending.has(s) || !navigator.onLine) return;
       _trPending.add(s);
       fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(s)}&langpair=id|en`)
