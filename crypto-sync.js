@@ -1072,8 +1072,8 @@
       }
     }
 
-    const APP_VERSION = '1.0.33';
-    const APP_BUILD = 33;
+    const APP_VERSION = '1.0.34';
+    const APP_BUILD = 34;
     const VERSION_URL = 'https://hikami-cashflow.vercel.app/version.json';
 
     function openAppUpdateModal(remote) {

@@ -182,6 +182,22 @@
         return { isDebt: true, debtKind, debtName, counterparty, amount, tenorMonths, installmentAmount, dueDate, accountId, note: raw };
       }
 
+      // Bills Context Routing (Tab Tagihan & Rutin)
+      const isBillsTab = state.activeTab === 'bills';
+      const isAlreadyPaid = /\b(sudah bayar|lunas|dibayar)\b/.test(lower);
+      if (isBillsTab && !isAlreadyPaid) {
+        let billName = raw
+          .replace(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/gi, '')
+          .replace(/\b(via|pakai|dari|tagihan|bayar|rutin|langganan|jatuh\s*tempo|tempo|tgl|tanggal)\b/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        if (!billName || billName.length < 2) billName = 'Tagihan Rutin';
+        const d = new Date();
+        d.setMonth(d.getMonth() + 1);
+        const dueDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        return { isBill: true, isBusiness: false, isDebt: false, billName, amount, dueDate, accountId, category: 'Tagihan & Utilitas', note: raw };
+      }
+
       // Business Context Routing (Tab Bisnis or explicit business keywords)
       const isBizTab = state.activeTab === 'business';
       const isExplicitBiz = /\b(omzet|hpp|modal bisnis|kulak|kulakan)\b/.test(lower);
@@ -334,9 +350,114 @@
       };
     }
 
-    // ==================== I18N & CAPSULE TOGGLES ====================
+    // ==================== I18N & AUTO-TRANSLATE ENGINE ====================
     function t(idText, enText) {
       return state.lang === 'en' ? enText : idText;
+    }
+
+    const EN_EXACT = {
+      'Saldo Terlihat': 'Balance Visible', 'Saldo Tersembunyi': 'Balance Hidden',
+      'Panduan': 'Guide', 'Panduan Penggunaan': 'User Guide', 'Catat Transaksi': 'Add Transaction',
+      'Masuk': 'Sign In', 'Masuk Akun': 'Sign In', 'Keluar': 'Sign Out',
+      'Total Kekayaan Bersih': 'Total Net Worth', 'Kas + Investasi + Piutang − Hutang': 'Cash + Investments + Receivables − Debts',
+      'Total Pemasukan': 'Total Income', 'Total Pengeluaran': 'Total Expenses',
+      'Tidak termasuk transfer & investasi': 'Excludes transfers & investments',
+      'Portofolio Investasi': 'Investment Portfolio', 'Skor Kesehatan Finansial': 'Financial Health Score',
+      'Analisis otomatis 5 pilar keuangan pribadi': 'Automatic 5-pillar personal finance analysis',
+      'Agenda Terdekat': 'Upcoming Bills & Tasks', 'Gabungan Jatuh Tempo': 'Combined Due Dates',
+      'Tren Arus Kas (6 Bulan)': 'Cashflow Trend (6 Months)', 'Komposisi Pengeluaran': 'Expense Breakdown',
+      'Catat Otomatis': 'Auto Record', 'Scan Struk': 'Scan Receipt',
+      'Semua': 'All', 'Keluar': 'Expense', 'Transfer': 'Transfer',
+      'Semua Tgl': 'All Dates', 'Bulan Ini': 'This Month', 'Bulan Lalu': 'Last Month', 'Custom': 'Custom',
+      'Import CSV': 'Import CSV', 'Split Bill': 'Split Bill', 'Tambah Manual': 'Add Manual',
+      'Disiplin Budget': 'Budget Discipline', 'Atur Limit': 'Set Limit',
+      'Total Saldo Likuid': 'Total Liquid Balance', 'Transfer Antar Akun': 'Transfer Between Accounts',
+      '+ Tambah Akun': '+ Add Account', 'Edit Saldo': 'Edit Balance', 'Hapus': 'Delete',
+      'Total Beban Tagihan & Langganan Rutin': 'Total Monthly Recurring Bills', '+ Tambah Tagihan': '+ Add Bill',
+      'Catat 1-Klik & Majukan Jadwal': '1-Click Pay & Advance Schedule',
+      '+ Tambah Jadwal / Dana': '+ Add Schedule / Fund', '+ Tambah Instrumen': '+ Add Instrument',
+      'Alokasi Aset Investasi': 'Investment Asset Allocation', 'Total Sisa Hutang / Cicilan': 'Total Remaining Debts',
+      'Total Piutang (Hak Tagih)': 'Total Receivables', '+ Tambah Catatan': '+ Add Record',
+      'Bayar Cicilan (Update Kas)': 'Pay Installment (Update Cash)', 'Terima Pembayaran': 'Receive Payment',
+      'Pusat Laporan & 4-Level Analisis AI': 'Report Center & 4-Level AI Analysis',
+      'Export data ke Excel (CSV) atau cetak Laporan PDF profesional': 'Export to Excel (.XLS/.CSV) or print professional PDF Report',
+      'Cetak / Laporan PDF': 'Print / PDF Report', 'Laporan Laba/Rugi Bulanan & Rekap Pajak UMKM': 'Monthly Profit/Loss & SME Tax Summary',
+      '1. Analisis Deskriptif': '1. Descriptive Analysis', 'Apa yang Terjadi Saat Ini': 'What Is Happening Now',
+      '2. Analisis Diagnostik': '2. Diagnostic Analysis', 'Mengapa Kondisi Ini Terjadi': 'Why This Is Happening',
+      '3. Analisis Prediktif': '3. Predictive Analysis', 'Proyeksi 6 Bulan ke Depan': '6-Month Projection',
+      '4. Analisis Preskriptif': '4. Prescriptive Analysis', 'Rekomendasi Langkah Nyata': 'Actionable Recommendations',
+      'Grafik Ringkasan Pemasukan, Pengeluaran & Surplus': 'Income, Expense & Surplus Summary Chart',
+      'Distribusi Kategori Pengeluaran': 'Expense Category Distribution',
+      'Catatan Kas Bisnis': 'Business Cash Ledger', 'Terpisah dari arus kas pribadi hingga Anda menarik profit': 'Separated from personal cashflow until you withdraw profit',
+      'Tarik Profit ke Kas Pribadi': 'Withdraw Profit to Personal', '+ Catat Bisnis': '+ Record Business',
+      'Keuangan Bersama (Keluarga / Pasangan)': 'Shared Finance (Family / Partner)',
+      'Keamanan, Tema & Privasi': 'Security, Theme & Privacy', 'Mode Malam (Dark Mode)': 'Dark Mode',
+      'Ganti Mode': 'Switch Mode', 'Kunci PIN Keamanan': 'Security PIN Lock', 'Ubah PIN': 'Change PIN',
+      'Kurs Multi-Mata Uang': 'Multi-Currency Rates', 'Ubah Kurs': 'Edit Rates',
+      'Pembaruan Aplikasi': 'App Updates', 'Cek Pembaruan': 'Check Update',
+      'Data & Cadangan Pribadi': 'Personal Data & Backup', 'Ekspor File': 'Export File',
+      'Pulihkan': 'Restore', 'Hapus Data': 'Clear Data', 'Akun Saya': 'My Account',
+      'Edit Profil': 'Edit Profile', 'Batal': 'Cancel', 'Simpan': 'Save', 'Ya, Hapus': 'Yes, Delete',
+      'Makanan & Minuman': 'Food & Beverage', 'Transportasi': 'Transportation',
+      'Tagihan & Utilitas': 'Bills & Utilities', 'Belanja & Kebutuhan': 'Shopping & Needs',
+      'Hiburan & Langganan': 'Entertainment & Subscriptions', 'Kesehatan': 'Health',
+      'Investasi': 'Investment', 'Cicilan & Hutang': 'Installments & Debts',
+      'Perawatan Aset': 'Asset Maintenance', 'Lainnya': 'Others',
+      'Gaji & Honor': 'Salary & Wages', 'Usaha Sampingan': 'Business Income',
+      'Dividen & Bunga': 'Dividends & Interest', 'Piutang Masuk': 'Receivables Collected',
+      'Dompet Tunai': 'Cash Wallet'
+    };
+
+    const _trCache = (() => {
+      try { return JSON.parse(localStorage.getItem('hc_tr_cache') || '{}'); } catch (e) { return {}; }
+    })();
+    const _trPending = new Set();
+
+    function queueAutoTranslate(orig) {
+      const s = String(orig || '').trim();
+      if (!s || s.length < 3 || s.length > 140 || /^[0-9Rp$.,+\-:%\s/·•()]+$/.test(s)) return;
+      if (EN_EXACT[s] || _trCache[s] || _trPending.has(s) || !navigator.onLine) return;
+      _trPending.add(s);
+      fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(s)}&langpair=id|en`)
+        .then(r => r.json())
+        .then(d => {
+          const tr = d?.responseData?.translatedText;
+          if (tr && tr.toLowerCase() !== s.toLowerCase()) {
+            _trCache[s] = tr;
+            try { localStorage.setItem('hc_tr_cache', JSON.stringify(_trCache)); } catch (e) {}
+            if (state.lang === 'en') translateDOM(document.body);
+          }
+        })
+        .catch(() => {})
+        .finally(() => _trPending.delete(s));
+    }
+
+    function translateTextString(txt) {
+      const trimmed = txt.trim();
+      if (!trimmed) return null;
+      if (EN_EXACT[trimmed]) return txt.replace(trimmed, EN_EXACT[trimmed]);
+      if (_trCache[trimmed]) return txt.replace(trimmed, _trCache[trimmed]);
+      // Queue background auto-translation for new Indonesian user phrases
+      if (/[a-zA-Z]{3,}/.test(trimmed) && !/^(Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS)/.test(trimmed)) {
+        queueAutoTranslate(trimmed);
+      }
+      return null;
+    }
+
+    function translateDOM(root) {
+      if (!root || state.lang !== 'en') return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        const p = node.parentElement;
+        if (!p || ['SCRIPT', 'STYLE', 'INPUT', 'TEXTAREA', 'SELECT'].includes(p.tagName)) continue;
+        const rep = translateTextString(node.nodeValue || '');
+        if (rep !== null) node.nodeValue = rep;
+      }
+      root.querySelectorAll('input[placeholder]').forEach(inp => {
+        const ph = inp.getAttribute('placeholder');
+        if (ph && EN_EXACT[ph]) inp.setAttribute('placeholder', EN_EXACT[ph]);
+      });
     }
 
     const I18N_NAV = {
@@ -708,6 +829,7 @@
       enhanceGlassSelects(box);
       enhanceGlassDateInputs(box);
       enhanceThousandInputs(box);
+      if (typeof translateDOM === 'function' && state.lang === 'en') translateDOM(box);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -939,7 +1061,9 @@
           const p = parseSmartInput(smartInput.value);
           if (p && p.amount > 0) {
             smartPreview.classList.remove('hidden');
-            if (p.isBusiness) {
+            if (p.isBill) {
+              smartPreview.innerHTML = `Terdeteksi: <strong>TAGIHAN RUTIN</strong> · <strong>${escapeHtml(p.billName)}</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · Tempo <strong>${p.dueDate}</strong> → Masuk ke <strong>Tagihan &amp; Rutin</strong>`;
+            } else if (p.isBusiness) {
               smartPreview.innerHTML = `Terdeteksi: <strong>BISNIS (${escapeHtml(p.bizLabel)})</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · <strong>${escapeHtml(p.item)}</strong> → Masuk ke <strong>Catatan Bisnis</strong>`;
             } else if (p.isDebt) {
               smartPreview.innerHTML = `Terdeteksi: <strong>${p.debtKind.toUpperCase()}</strong> · <strong>${escapeHtml(p.debtName)}</strong> · Total <strong>${formatRp(p.amount)}</strong> · Tenor <strong>${p.tenorMonths} bln</strong> (${formatRp(p.installmentAmount)}/bln) · Tempo <strong>${p.dueDate}</strong> → Masuk ke <strong>Hutang &amp; Piutang</strong>`;
@@ -955,6 +1079,26 @@
           const p = parseSmartInput(smartInput.value);
           if (!p || p.amount <= 0) {
             showToast('Masukkan deskripsi dan nominal, misal: Kopi 25rb pakai GoPay', 'error');
+            return;
+          }
+          if (p.isBill) {
+            if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+            state.bills.unshift({
+              id: 'bill-' + Date.now(),
+              name: p.billName,
+              amount: p.amount,
+              dueDate: p.dueDate,
+              cycle: 'Bulanan',
+              accountId: p.accountId,
+              category: p.category || 'Tagihan & Utilitas',
+              updatedAt: Date.now()
+            });
+            logActivity('Tagihan', `Menambahkan tagihan rutin "${p.billName}" (${formatRp(p.amount)})`);
+            saveState();
+            smartInput.value = '';
+            smartPreview.classList.add('hidden');
+            showToast(`Masuk ke Tagihan & Rutin: ${p.billName} (${formatRp(p.amount)})`);
+            render();
             return;
           }
           if (p.isBusiness) {
@@ -2392,6 +2536,69 @@
     });
     document.getElementById('pin-clear').onclick = () => { pinBuffer = ''; updatePinDots(); };
     document.getElementById('pin-back').onclick = () => { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); };
+
+    // Lupa PIN Recovery Flow
+    if (document.getElementById('pin-forgot-btn')) {
+      document.getElementById('pin-forgot-btn').onclick = () => {
+        document.getElementById('pin-keypad-wrap')?.classList.add('hidden');
+        document.getElementById('pin-forgot-panel')?.classList.remove('hidden');
+        document.getElementById('pin-forgot-err').textContent = '';
+        const desc = document.getElementById('pin-forgot-desc');
+        const pwWrap = document.getElementById('pin-forgot-pw-wrap');
+        const confirmBtn = document.getElementById('pin-forgot-confirm');
+        if (sbUser) {
+          desc.innerHTML = `Verifikasi password akun <strong>${escapeHtml(sbUser.email)}</strong> untuk menonaktifkan PIN lama dan membuka aplikasi.`;
+          pwWrap?.classList.remove('hidden');
+          confirmBtn.textContent = 'Verifikasi & Reset PIN';
+        } else {
+          desc.innerHTML = 'Mode Offline: Untuk melindungi privasi, mereset PIN tanpa akun Cloud akan <strong>mengosongkan data lokal</strong> di perangkat ini.';
+          pwWrap?.classList.add('hidden');
+          confirmBtn.textContent = 'Reset PIN & Data Lokal';
+        }
+      };
+    }
+    if (document.getElementById('pin-forgot-cancel')) {
+      document.getElementById('pin-forgot-cancel').onclick = () => {
+        document.getElementById('pin-forgot-panel')?.classList.add('hidden');
+        document.getElementById('pin-keypad-wrap')?.classList.remove('hidden');
+      };
+    }
+    if (document.getElementById('pin-forgot-confirm')) {
+      document.getElementById('pin-forgot-confirm').onclick = async () => {
+        const errEl = document.getElementById('pin-forgot-err');
+        errEl.textContent = '';
+        if (sbUser && sbClient) {
+          const pw = String(document.getElementById('pin-forgot-pw')?.value || '');
+          if (!pw) { errEl.textContent = 'Masukkan password akun Anda.'; return; }
+          const { error } = await sbClient.auth.signInWithPassword({ email: sbUser.email, password: pw });
+          if (error) { errEl.textContent = 'Password akun salah.'; return; }
+          state.pinEnabled = false;
+          state.pinHash = '';
+          state.pinSalt = '';
+          delete state.pinCode;
+          resetPinFailures();
+          isUnlocked = true;
+          saveState();
+          document.getElementById('pin-overlay').classList.add('hidden');
+          document.getElementById('pin-forgot-panel')?.classList.add('hidden');
+          document.getElementById('pin-keypad-wrap')?.classList.remove('hidden');
+          showToast('PIN berhasil direset. Silakan atur PIN baru di Pengaturan.');
+          render();
+        } else {
+          localStorage.removeItem('hikami_cashflow_guest');
+          resetInMemoryState();
+          state.pinEnabled = false;
+          resetPinFailures();
+          isUnlocked = true;
+          saveState();
+          document.getElementById('pin-overlay').classList.add('hidden');
+          document.getElementById('pin-forgot-panel')?.classList.add('hidden');
+          document.getElementById('pin-keypad-wrap')?.classList.remove('hidden');
+          showToast('PIN & data lokal direset');
+          render();
+        }
+      };
+    }
 
     document.addEventListener('keydown', (e) => {
       const overlay = document.getElementById('pin-overlay');

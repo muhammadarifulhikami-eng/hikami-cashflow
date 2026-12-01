@@ -36,6 +36,7 @@
       enhanceGlassSelects(root);
       enhanceGlassDateInputs(root);
       if (typeof enhanceThousandInputs === 'function') enhanceThousandInputs(root);
+      if (typeof translateDOM === 'function' && state.lang === 'en') translateDOM(document.body);
       if (window.lucide) lucide.createIcons();
       initChartsForTab(tab);
     }
@@ -700,7 +701,7 @@
             <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Total pemasukan tercatat <strong>${formatRp(m.incomeTotal)}</strong> dengan pengeluaran operasional <strong>${formatRp(m.expensePure)}</strong>, menghasilkan arus kas bersih <strong>${formatRp(surplus)}</strong>. Pos pengeluaran terbesar berasal dari <strong>${escapeHtml(biggestCat)}</strong>.</p>
           </div>
           <div class="print-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
-            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-navy-100 text-navy-800 dark:bg-navy-700 dark:text-skybrand-200">2. Analisis Diagnostik</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">2. Analisis Diagnostik</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Mengapa Kondisi Ini Terjadi</h3>
             <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Skor kesehatan finansial Anda berada di angka <strong>${m.healthScore}/100 (Grade ${m.grade})</strong>. Rasio cicilan hutang terhadap pemasukan sebesar <strong>${m.debtServiceRatio}%</strong> (batas aman ≤30%) dan alokasi investasi tercatat <strong>${m.investRate}%</strong>.</p>
           </div>
@@ -713,6 +714,18 @@
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">4. Analisis Preskriptif</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Rekomendasi Langkah Nyata</h3>
             <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${m.debtServiceRatio > 30 ? 'Prioritaskan pelunasan cicilan berbunga tinggi agar rasio hutang turun di bawah 30%.' : 'Pertahankan rasio cicilan yang sehat.'} ${m.investRate < 20 ? 'Naikkan porsi investasi rutin ke minimal 20% dari pemasukan melalui auto-debit.' : 'Pertahankan disiplin alokasi investasi ≥20% dan lanjutkan pengisian Sinking Fund.'}</p>
+          </div>
+        </div>
+
+        <!-- Grafik Visual Laporan Keuangan (3D Glassmorphism) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
+            <h3 class="font-bold text-navy-900 dark:text-white text-sm mb-3">Grafik Ringkasan Pemasukan, Pengeluaran &amp; Surplus</h3>
+            <div class="relative h-60"><canvas id="chart-report-cashflow"></canvas></div>
+          </div>
+          <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xs">
+            <h3 class="font-bold text-navy-900 dark:text-white text-sm mb-3">Distribusi Kategori Pengeluaran</h3>
+            <div class="relative h-60"><canvas id="chart-report-cats"></canvas></div>
           </div>
         </div>
       `;
@@ -977,6 +990,64 @@
             },
             options: {
               cutout: '62%',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: '600' } } } }
+            }
+          });
+        }
+      }
+
+      if (tab === 'reports') {
+        const m = computeMetrics();
+        const surplus = m.incomeTotal - m.expensePure;
+        const ctxRep1 = document.getElementById('chart-report-cashflow');
+        if (ctxRep1) {
+          charts.repCash = new Chart(ctxRep1, {
+            type: 'bar',
+            plugins: [shadow3DPlugin],
+            data: {
+              labels: [t('Pemasukan', 'Income'), t('Pengeluaran', 'Expense'), t('Investasi', 'Investment'), t('Surplus', 'Surplus')],
+              datasets: [{
+                label: 'IDR',
+                data: [m.incomeTotal, m.expensePure, m.investTotal, surplus],
+                backgroundColor: ['#10b981', '#f43f5e', '#6366f1', surplus >= 0 ? '#0ea5e9' : '#e11d48'],
+                borderRadius: 10
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, ticks: { color: textColor, font: { weight: '600' } } },
+                y: { grid: { color: gridColor }, ticks: { color: textColor, font: { weight: '600' } } }
+              }
+            }
+          });
+        }
+        const ctxRep2 = document.getElementById('chart-report-cats');
+        if (ctxRep2) {
+          const catMap = {};
+          state.transactions.filter(tx => tx.type === 'expense').forEach(tx => {
+            catMap[tx.category] = (catMap[tx.category] || 0) + tx.amount;
+          });
+          const labels = Object.keys(catMap);
+          charts.repCats = new Chart(ctxRep2, {
+            type: 'doughnut',
+            plugins: [shadow3DPlugin],
+            data: {
+              labels: labels.length ? labels : [t('Belum ada data', 'No data yet')],
+              datasets: [{
+                data: labels.length ? Object.values(catMap) : [1],
+                backgroundColor: labels.length ? ['#0ea5e9', '#6366f1', '#10b981', '#f59e0b', '#f43f5e', '#64748b'] : ['#94a3b8'],
+                borderColor: isDark ? 'rgba(15,23,42,0.75)' : 'rgba(255,255,255,0.9)',
+                borderWidth: 2.5,
+                hoverOffset: 8
+              }]
+            },
+            options: {
+              cutout: '60%',
               responsive: true,
               maintainAspectRatio: false,
               plugins: { legend: { position: 'bottom', labels: { color: textColor, boxWidth: 12, font: { size: 11, weight: '600' } } } }
