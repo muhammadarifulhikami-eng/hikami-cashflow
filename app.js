@@ -310,6 +310,259 @@
       };
     }
 
+    // ==================== I18N & CAPSULE TOGGLES ====================
+    const I18N_NAV = {
+      id: {
+        dashboard: 'Dashboard', transactions: 'Transaksi & Budget', accounts: 'Multi-Akun',
+        bills: 'Tagihan & Rutin', assets: 'Aset & Sinking Fund', investments: 'Portofolio Investasi',
+        debts: 'Hutang & Piutang', reports: 'Laporan & AI Analisis', business: 'Bisnis Sampingan',
+        settings: 'Pengaturan & Keamanan'
+      },
+      en: {
+        dashboard: 'Dashboard', transactions: 'Transactions & Budget', accounts: 'Multi-Accounts',
+        bills: 'Bills & Recurring', assets: 'Assets & Sinking Fund', investments: 'Investments',
+        debts: 'Debts & Receivables', reports: 'Reports & AI Analysis', business: 'Side Business',
+        settings: 'Settings & Security'
+      }
+    };
+
+    function updateCapsuleToggles() {
+      const curLang = state.lang || 'id';
+      const curTheme = state.theme || 'light';
+      document.querySelectorAll('.lang-cap-btn').forEach(b => {
+        const act = b.dataset.setLang === curLang;
+        b.className = 'lang-cap-btn px-2.5 py-1 rounded-full transition ' + (act
+          ? 'bg-skybrand-500 text-white shadow-sm'
+          : 'text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white');
+      });
+      document.querySelectorAll('.theme-cap-btn').forEach(b => {
+        const act = b.dataset.setTheme === curTheme;
+        b.className = 'theme-cap-btn px-2.5 py-1 rounded-full transition flex items-center gap-1 ' + (act
+          ? 'bg-skybrand-500 text-white shadow-sm'
+          : 'text-slate-600 dark:text-slate-300 hover:text-navy-900 dark:hover:text-white');
+      });
+    }
+
+    // ==================== CUSTOM GLASS DATE & MONTH PICKER ====================
+    const ID_MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const ID_MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    function formatDisplayDate(iso) {
+      if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return 'Pilih Tanggal';
+      const [y, m, d] = iso.split('-').map(Number);
+      return `${d} ${ID_MONTHS_SHORT[m - 1] || m} ${y}`;
+    }
+    function formatDisplayMonth(ym) {
+      if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return 'Pilih Bulan';
+      const [y, m] = ym.split('-').map(Number);
+      return `${ID_MONTHS[m - 1] || m} ${y}`;
+    }
+
+    function openGlassPickerPopover(innerHtml) {
+      let pop = document.getElementById('hc-glass-picker-pop');
+      if (pop) pop.remove();
+      pop = document.createElement('div');
+      pop.id = 'hc-glass-picker-pop';
+      pop.className = 'fixed inset-0 z-[70] bg-navy-950/55 backdrop-blur-md flex items-center justify-center p-4';
+      pop.innerHTML = `<div class="glass-surface bg-white/85 dark:bg-navy-900/85 border border-white/70 dark:border-white/15 rounded-3xl shadow-2xl max-w-xs w-full p-4 space-y-3 text-navy-900 dark:text-white">${innerHtml}</div>`;
+      document.body.appendChild(pop);
+      pop.onclick = (e) => { if (e.target === pop) pop.remove(); };
+      if (window.lucide) lucide.createIcons();
+      return pop;
+    }
+
+    function openGlassDatePicker(currentISO, onPick) {
+      const base = (currentISO && /^\d{4}-\d{2}-\d{2}$/.test(currentISO)) ? currentISO : todayISO();
+      let [viewY, viewM] = base.split('-').map(Number);
+      const renderCal = () => {
+        const firstDay = new Date(viewY, viewM - 1, 1).getDay(); // 0=Sun
+        const startOffset = (firstDay + 6) % 7; // Mon=0
+        const daysInMonth = new Date(viewY, viewM, 0).getDate();
+        let cells = '';
+        for (let i = 0; i < startOffset; i++) cells += '<div></div>';
+        for (let d = 1; d <= daysInMonth; d++) {
+          const iso = `${viewY}-${String(viewM).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const isSel = iso === currentISO;
+          const isToday = iso === todayISO();
+          cells += `<button type="button" data-pick-iso="${iso}" class="h-8 w-8 mx-auto rounded-full text-xs font-semibold transition flex items-center justify-center ${
+            isSel ? 'bg-skybrand-500 text-white shadow-md' : isToday ? 'border border-skybrand-400 text-skybrand-600 dark:text-skybrand-300' : 'hover:bg-skybrand-500/15'
+          }">${d}</button>`;
+        }
+        const pop = openGlassPickerPopover(`
+          <div class="flex items-center justify-between">
+            <button type="button" id="gdp-prev" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+            <span class="text-sm font-bold">${ID_MONTHS[viewM - 1]} ${viewY}</span>
+            <button type="button" id="gdp-next" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+            <span>Sn</span><span>Sl</span><span>Rb</span><span>Km</span><span>Jm</span><span>Sb</span><span>Mg</span>
+          </div>
+          <div class="grid grid-cols-7 gap-1 text-center">${cells}</div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-white/10">
+            <button type="button" id="gdp-today" class="text-xs font-semibold text-skybrand-600 dark:text-skybrand-400 hover:underline">Hari Ini</button>
+            <button type="button" id="gdp-close" class="px-3 py-1 rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold">Tutup</button>
+          </div>
+        `);
+        pop.querySelector('#gdp-prev').onclick = () => { viewM--; if (viewM < 1) { viewM = 12; viewY--; } renderCal(); };
+        pop.querySelector('#gdp-next').onclick = () => { viewM++; if (viewM > 12) { viewM = 1; viewY++; } renderCal(); };
+        pop.querySelector('#gdp-today').onclick = () => { pop.remove(); onPick(todayISO()); };
+        pop.querySelector('#gdp-close').onclick = () => pop.remove();
+        pop.querySelectorAll('[data-pick-iso]').forEach(b => {
+          b.onclick = () => { pop.remove(); onPick(b.dataset.pickIso); };
+        });
+      };
+      renderCal();
+    }
+
+    function openGlassMonthPicker(currentYM, onPick) {
+      const base = (currentYM && /^\d{4}-\d{2}$/.test(currentYM)) ? currentYM : todayISO().slice(0, 7);
+      let [viewY, selM] = base.split('-').map(Number);
+      const renderMonths = () => {
+        const btns = ID_MONTHS_SHORT.map((mName, idx) => {
+          const mNum = idx + 1;
+          const ym = `${viewY}-${String(mNum).padStart(2, '0')}`;
+          const isSel = ym === currentYM;
+          return `<button type="button" data-pick-ym="${ym}" class="py-2 rounded-xl text-xs font-semibold transition ${
+            isSel ? 'bg-skybrand-500 text-white shadow-md' : 'bg-white/50 dark:bg-white/5 hover:bg-skybrand-500/15 border border-slate-200/60 dark:border-white/10'
+          }">${mName}</button>`;
+        }).join('');
+        const pop = openGlassPickerPopover(`
+          <div class="flex items-center justify-between">
+            <button type="button" id="gmp-prev" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+            <span class="text-sm font-bold">Tahun ${viewY}</span>
+            <button type="button" id="gmp-next" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">${btns}</div>
+          <div class="flex justify-end pt-2 border-t border-slate-200/60 dark:border-white/10">
+            <button type="button" id="gmp-close" class="px-3 py-1 rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold">Tutup</button>
+          </div>
+        `);
+        pop.querySelector('#gmp-prev').onclick = () => { viewY--; renderMonths(); };
+        pop.querySelector('#gmp-next').onclick = () => { viewY++; renderMonths(); };
+        pop.querySelector('#gmp-close').onclick = () => pop.remove();
+        pop.querySelectorAll('[data-pick-ym]').forEach(b => {
+          b.onclick = () => { pop.remove(); onPick(b.dataset.pickYm); };
+        });
+      };
+      renderMonths();
+    }
+
+    function enhanceGlassDateInputs(container) {
+      if (!container) return;
+      container.querySelectorAll('input[type="date"], input[type="month"]').forEach(inp => {
+        if (inp.dataset.glassDateBound === '1') return;
+        inp.dataset.glassDateBound = '1';
+        const isMonth = inp.type === 'month';
+        inp.classList.add('hidden');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'glass-pill-3d w-full mt-1 px-3 py-2 rounded-xl text-xs font-semibold text-left flex items-center justify-between gap-2 text-navy-900 dark:text-white';
+        const syncLbl = () => {
+          const val = inp.value;
+          const lbl = isMonth ? formatDisplayMonth(val) : formatDisplayDate(val);
+          btn.innerHTML = `<span class="truncate">${escapeHtml(lbl)}</span><i data-lucide="calendar" class="w-3.5 h-3.5 text-skybrand-500 shrink-0"></i>`;
+          if (window.lucide) lucide.createIcons();
+        };
+        syncLbl();
+        btn.onclick = () => {
+          if (isMonth) {
+            openGlassMonthPicker(inp.value, (ym) => {
+              inp.value = ym;
+              syncLbl();
+              inp.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+          } else {
+            openGlassDatePicker(inp.value, (iso) => {
+              inp.value = iso;
+              syncLbl();
+              inp.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+          }
+        };
+        inp.insertAdjacentElement('afterend', btn);
+      });
+    }
+
+    // ==================== ONBOARDING 3 PROFIL ====================
+    function openOnboardingModal() {
+      openModal(`
+        <div class="space-y-4">
+          <div class="text-center">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-skybrand-500/15 text-skybrand-700 dark:text-skybrand-300 text-[11px] font-bold mb-2">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Setup Cepat 30 Detik
+            </span>
+            <h3 class="text-lg font-extrabold text-navy-900 dark:text-white">Pilih Tujuan Utama Anda</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Kami siapkan akun &amp; kategori otomatis agar Anda bisa langsung mencatat.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-2.5 text-left">
+            <button type="button" data-onboard="personal" class="glass-pill-3d p-3.5 rounded-2xl flex items-start gap-3 hover:border-skybrand-400">
+              <span class="p-2.5 rounded-xl bg-skybrand-500/15 text-skybrand-600 dark:text-skybrand-300 shrink-0"><i data-lucide="wallet" class="w-5 h-5"></i></span>
+              <div>
+                <p class="text-sm font-bold text-navy-900 dark:text-white">Pribadi / Gajian</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Akun Bank, E-Wallet, Dompet Tunai + Limit Budget bulanan.</p>
+              </div>
+            </button>
+            <button type="button" data-onboard="family" class="glass-pill-3d p-3.5 rounded-2xl flex items-start gap-3 hover:border-emerald-400">
+              <span class="p-2.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 shrink-0"><i data-lucide="heart-handshake" class="w-5 h-5"></i></span>
+              <div>
+                <p class="text-sm font-bold text-navy-900 dark:text-white">Pasangan / Rumah Tangga</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Kas Bersama transparan + siap undang pasangan via WhatsApp.</p>
+              </div>
+            </button>
+            <button type="button" data-onboard="business" class="glass-pill-3d p-3.5 rounded-2xl flex items-start gap-3 hover:border-amber-400">
+              <span class="p-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 shrink-0"><i data-lucide="briefcase" class="w-5 h-5"></i></span>
+              <div>
+                <p class="text-sm font-bold text-navy-900 dark:text-white">Bisnis / UMKM</p>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Kas Usaha terpisah, Laba/Rugi bulanan &amp; Rekap Pajak 0,5%.</p>
+              </div>
+            </button>
+          </div>
+          <div class="text-center">
+            <button type="button" id="ob-skip" class="text-xs text-slate-400 hover:text-skybrand-500 underline">Lewati, mulai kosong</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('ob-skip').onclick = () => { state.onboarded = true; saveState(); closeModal(); };
+      document.querySelectorAll('[data-onboard]').forEach(btn => {
+        btn.onclick = () => {
+          const mode = btn.dataset.onboard;
+          state.onboarded = true;
+          if (mode === 'personal') {
+            state.accounts = [
+              { id: 'acc-bca', name: 'Bank Utama', type: 'Bank', balance: 0, color: '#0ea5e9', currency: 'IDR' },
+              { id: 'acc-ewallet', name: 'GoPay / E-Wallet', type: 'E-Wallet', balance: 0, color: '#10b981', currency: 'IDR' },
+              { id: 'acc-cash', name: 'Dompet Tunai', type: 'Cash', balance: 0, color: '#f59e0b', currency: 'IDR' }
+            ];
+            state.budgets = [
+              { id: 'b-1', category: 'Makanan & Minuman', limit: 1500000 },
+              { id: 'b-2', category: 'Transportasi', limit: 600000 }
+            ];
+          } else if (mode === 'family') {
+            state.accounts = [
+              { id: 'acc-fam', name: 'Kas Bersama', type: 'Bank', balance: 0, color: '#10b981', currency: 'IDR' },
+              { id: 'acc-cash', name: 'Dompet Rumah Tangga', type: 'Cash', balance: 0, color: '#0ea5e9', currency: 'IDR' }
+            ];
+            state.budgets = [
+              { id: 'b-1', category: 'Belanja & Kebutuhan', limit: 3000000 },
+              { id: 'b-2', category: 'Tagihan & Utilitas', limit: 1500000 }
+            ];
+            state.activeTab = 'settings';
+          } else if (mode === 'business') {
+            state.accounts = [
+              { id: 'acc-biz', name: 'Rekening Usaha', type: 'Bank', balance: 0, color: '#6366f1', currency: 'IDR' },
+              { id: 'acc-qris', name: 'QRIS / Kasir', type: 'E-Wallet', balance: 0, color: '#0ea5e9', currency: 'IDR' },
+              { id: 'acc-cash', name: 'Kas Tunai Toko', type: 'Cash', balance: 0, color: '#10b981', currency: 'IDR' }
+            ];
+            state.activeTab = 'business';
+          }
+          saveState();
+          closeModal();
+          showToast('Profil berhasil disiapkan! Selamat menggunakan Hikami Cashflow');
+          render();
+        };
+      });
+    }
+
     // ==================== NAVIGATION ====================
     const NAV_ITEMS = [
       { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', subtitle: 'Ringkasan kekayaan bersih, arus kas, dan kesehatan finansial Anda' },
@@ -332,20 +585,23 @@
     }
 
     function renderNav() {
+      const dict = I18N_NAV[state.lang || 'id'] || I18N_NAV.id;
       const html = NAV_ITEMS.map(item => {
         const active = state.activeTab === item.id;
+        const lbl = dict[item.id] || item.label;
         return `
           <button type="button" data-nav="${item.id}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition ${
             active
-              ? 'bg-skybrand-500 text-white font-semibold shadow-sm shadow-skybrand-500/30'
-              : 'text-slate-300 hover:bg-white/10 hover:text-white font-medium'
+              ? 'glass-btn-3d bg-skybrand-500 text-white font-semibold'
+              : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-white/10 hover:text-navy-900 dark:hover:text-white font-medium'
           }">
             <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
-            <span class="truncate">${item.label}</span>
+            <span class="truncate">${lbl}</span>
           </button>`;
       }).join('');
       document.getElementById('desktop-nav').innerHTML = html;
       document.getElementById('mobile-nav').innerHTML = html;
+      updateCapsuleToggles();
 
       const cur = NAV_ITEMS.find(n => n.id === state.activeTab) || NAV_ITEMS[0];
       document.getElementById('page-title').textContent = cur.label;
@@ -365,6 +621,7 @@
       box.innerHTML = html;
       document.getElementById('modal-root').classList.remove('hidden');
       enhanceGlassSelects(box);
+      enhanceGlassDateInputs(box);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -443,23 +700,41 @@
     function openScanReceiptModal() {
       openModal(`
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold text-navy-900 dark:text-white">AI Scan Struk Belanja</h3>
-          <button type="button" id="modal-close-x" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          <div class="flex items-center gap-2">
+            <span class="p-2 rounded-xl bg-gradient-to-br from-skybrand-400 to-indigo-500 text-white shadow"><i data-lucide="scan-line" class="w-4 h-4"></i></span>
+            <h3 class="text-base font-bold text-navy-900 dark:text-white">AI Scan Struk Belanja</h3>
+          </div>
+          <button type="button" id="modal-close-x" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Unggah foto struk atau pilih contoh struk di bawah untuk ekstraksi otomatis:</p>
-        <input type="file" id="receipt-file-input" accept="image/*" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-skybrand-50 file:text-skybrand-700 file:font-semibold mb-4" />
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
-          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Indomaret Belanja Harian 87500 pakai GoPay">
-            <strong class="block text-navy-900 dark:text-white">Struk Indomaret</strong>
-            <span class="text-slate-500">Rp87.500 · GoPay</span>
+        <p class="text-xs text-slate-600 dark:text-slate-300 mb-3">Unggah foto struk belanja atau pilih contoh struk di bawah untuk ekstraksi otomatis:</p>
+        <label class="flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed border-skybrand-400/60 bg-gradient-to-br from-skybrand-50/80 to-indigo-50/60 dark:from-skybrand-900/25 dark:to-indigo-900/20 cursor-pointer hover:border-skybrand-500 transition mb-4 text-center">
+          <i data-lucide="camera" class="w-6 h-6 text-skybrand-500 mb-1.5"></i>
+          <span class="text-xs font-bold text-navy-900 dark:text-white">Pilih / Ambil Foto Struk</span>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Mendukung JPG, PNG, WEBP</span>
+          <input type="file" id="receipt-file-input" accept="image/*" class="hidden" />
+        </label>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Contoh Struk Cepat</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2">
+          <button type="button" class="sample-receipt glass-pill-3d p-3 rounded-2xl text-left text-xs border-l-4 border-l-skybrand-500" data-text="Indomaret Belanja Harian 87500 pakai GoPay">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-6 h-6 rounded-lg bg-skybrand-500/15 text-skybrand-600 dark:text-skybrand-300 flex items-center justify-center"><i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i></span>
+              <strong class="text-navy-900 dark:text-white">Indomaret</strong>
+            </div>
+            <span class="text-[11px] font-semibold text-skybrand-600 dark:text-skybrand-300">Rp87.500 · GoPay</span>
           </button>
-          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Kopi Kenangan 38rb pakai GoPay">
-            <strong class="block text-navy-900 dark:text-white">Kopi Kenangan</strong>
-            <span class="text-slate-500">Rp38.000 · GoPay</span>
+          <button type="button" class="sample-receipt glass-pill-3d p-3 rounded-2xl text-left text-xs border-l-4 border-l-emerald-500" data-text="Kopi Kenangan 38rb pakai GoPay">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i data-lucide="coffee" class="w-3.5 h-3.5"></i></span>
+              <strong class="text-navy-900 dark:text-white">Kopi Kenangan</strong>
+            </div>
+            <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">Rp38.000 · GoPay</span>
           </button>
-          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Servis Bengkel Motor 175rb dari BCA">
-            <strong class="block text-navy-900 dark:text-white">Struk Bengkel</strong>
-            <span class="text-slate-500">Rp175.000 · BCA</span>
+          <button type="button" class="sample-receipt glass-pill-3d p-3 rounded-2xl text-left text-xs border-l-4 border-l-indigo-500" data-text="Servis Bengkel Motor 175rb dari BCA">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="w-6 h-6 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 flex items-center justify-center"><i data-lucide="wrench" class="w-3.5 h-3.5"></i></span>
+              <strong class="text-navy-900 dark:text-white">Struk Bengkel</strong>
+            </div>
+            <span class="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">Rp175.000 · BCA</span>
           </button>
         </div>
       `);
@@ -1489,7 +1764,8 @@
                 }, { onConflict: 'workspace_id,email' });
               } catch (e) { console.warn('[HikamiCashflow]', e); }
             }
-            const wsNote = state.workspaceId ? `\n3. Jika belum otomatis masuk, buka Pengaturan → Keuangan Bersama → tempel ID Kas: ${state.workspaceId} lalu klik Gabung.` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
+            const joinUrl = state.workspaceId ? `${window.location.origin}/?join=${encodeURIComponent(state.workspaceId)}` : 'https://hikami-cashflow.vercel.app/';
+            const wsNote = state.workspaceId ? `\n3. Atau klik link undangan 1-klik ini untuk langsung gabung:\n${joinUrl}` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
             const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${member.email}${wsNote}`;
             render();
             openModal(`
@@ -1513,6 +1789,13 @@
         document.getElementById('copy-ws-id-btn').onclick = () => {
           if (!state.workspaceId) return;
           navigator.clipboard?.writeText(state.workspaceId).then(() => showToast('ID Kas Bersama disalin!')).catch((e) => console.warn('[HikamiCashflow]', e));
+        };
+      }
+      if (document.getElementById('copy-ws-link-btn')) {
+        document.getElementById('copy-ws-link-btn').onclick = () => {
+          if (!state.workspaceId) return;
+          const link = window.location.origin + '/?join=' + encodeURIComponent(state.workspaceId);
+          navigator.clipboard?.writeText(link).then(() => showToast('Link undangan 1-klik disalin! Kirim ke pasangan/tim Anda')).catch((e) => console.warn('[HikamiCashflow]', e));
         };
       }
       if (document.getElementById('join-ws-btn')) {
@@ -2050,6 +2333,22 @@
       }
     };
 
+    document.querySelectorAll('[data-set-lang]').forEach(btn => {
+      btn.onclick = () => {
+        state.lang = btn.dataset.setLang;
+        saveState();
+        render();
+      };
+    });
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.onclick = () => {
+        state.theme = btn.dataset.setTheme;
+        applyTheme();
+        saveState();
+        updateCapsuleToggles();
+      };
+    });
+
     applyTheme();
     updatePrivacyUI();
     render();
@@ -2058,6 +2357,9 @@
         let isGuest = false;
         try { isGuest = sessionStorage.getItem('hc_guest') === '1'; } catch (e) { console.warn('[HikamiCashflow]', e); }
         if (!isGuest) showAuthOverlay('login');
+        else if (!state.onboarded && state.transactions.length === 0) openOnboardingModal();
+      } else if (sbUser && !state.onboarded && state.transactions.length === 0 && !isReadOnly()) {
+        openOnboardingModal();
       }
     });
     if (state.pinEnabled) openPinOverlay();

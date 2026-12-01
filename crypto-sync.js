@@ -5,6 +5,8 @@
 
     const DEFAULT_STATE = {
       theme: 'light',
+      lang: 'id',
+      onboarded: false,
       privacyMode: false,
       pinEnabled: false,
       pinHash: '',
@@ -536,6 +538,13 @@
       sbPushTimer = setTimeout(() => { pushCloudNow(true); }, 300);
     }
 
+    try {
+      const _joinParam = new URLSearchParams(window.location.search).get('join');
+      if (_joinParam) {
+        sessionStorage.setItem('hc_pending_join', _joinParam.trim());
+      }
+    } catch (e) { console.warn('[HikamiCashflow]', e); }
+
     async function syncWorkspaceFromCloud() {
       if (!sbClient || !sbUser) return;
       try {
@@ -556,6 +565,21 @@
 
         setSyncStatus('syncing', 'Menyinkronkan...');
         const prevWsId = state.workspaceId || '';
+        try {
+          const pendingJoin = sessionStorage.getItem('hc_pending_join');
+          if (pendingJoin) {
+            const { data: joinedId, error: joinErr } = await sbClient.rpc('join_workspace_by_id', { target_ws_id: pendingJoin });
+            if (!joinErr && joinedId) {
+              localStorage.setItem('hc_active_ws_' + sbUser.id, joinedId);
+              showToast('Berhasil bergabung ke Kas Bersama!');
+            }
+            sessionStorage.removeItem('hc_pending_join');
+            if (window.history && window.location.search.includes('join=')) {
+              const cleanUrl = window.location.pathname + window.location.hash;
+              window.history.replaceState({}, document.title, cleanUrl);
+            }
+          }
+        } catch (e) { console.warn('[HikamiCashflow]', e); }
         const { data: defaultWsId, error: rpcErr } = await sbClient.rpc('ensure_my_workspace', { default_name: 'Kas Hikami Cashflow' });
         if (rpcErr || !defaultWsId) {
           setSyncStatus('error', 'Gagal memuat workspace');
@@ -836,19 +860,54 @@
           <h3 class="text-base font-bold text-navy-900 dark:text-white">Akun &amp; Keamanan</h3>
           <button type="button" id="cl-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
         </div>
-        <div class="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-900/25 border border-emerald-200 dark:border-emerald-700/50 text-xs space-y-1 mb-4">
-          <p class="font-bold text-emerald-700 dark:text-emerald-300">Akun Aktif &amp; Data Terenkripsi (AES-256-GCM)</p>
-          <p class="text-slate-600 dark:text-slate-300">Nama: <strong>${escapeHtml(fullName)}</strong></p>
-          <p class="text-slate-600 dark:text-slate-300">No. HP: <strong>${escapeHtml(phone)}</strong></p>
-          <p class="text-slate-600 dark:text-slate-300">Email: <strong>${escapeHtml(sbUser.email)}</strong></p>
-          <p class="text-slate-600 dark:text-slate-300">Hak Akses Kas Bersama: <strong>${escapeHtml(sbRole)}</strong></p>
+        <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-gradient-to-r from-skybrand-500/15 via-indigo-500/10 to-cyan-500/15 border border-skybrand-300/40 dark:border-white/15 mb-3">
+          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-skybrand-400 to-indigo-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shrink-0">
+            ${escapeHtml((fullName || sbUser.email || 'H').charAt(0).toUpperCase())}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-bold text-navy-900 dark:text-white truncate">${escapeHtml(fullName)}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(sbUser.email)}</p>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">AES-256-GCM</span>
+              <span class="px-2 py-0.5 rounded-full bg-skybrand-500/15 text-skybrand-700 dark:text-skybrand-300 text-[10px] font-bold">${escapeHtml(currentWorkspaceName)} · ${escapeHtml(sbRole)}</span>
+            </div>
+          </div>
         </div>
+        <form id="cl-profile-form" class="space-y-2.5 text-xs mb-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-slate-500 dark:text-slate-400">Nama Tampilan</label>
+              <input name="fullName" type="text" value="${escapeHtml(fullName)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800/80 font-semibold" />
+            </div>
+            <div>
+              <label class="text-[11px] text-slate-500 dark:text-slate-400">No. WhatsApp</label>
+              <input name="phone" type="text" value="${escapeHtml(phone === '-' ? '' : phone)}" placeholder="0812..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800/80" />
+            </div>
+          </div>
+          <button type="submit" class="glass-pill-3d w-full py-2 rounded-xl text-xs font-bold text-skybrand-700 dark:text-skybrand-300">Simpan Profil</button>
+        </form>
         <div class="flex justify-end gap-2">
-          <button type="button" id="cl-sync-now" class="px-4 py-2 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sinkronkan</button>
-          <button type="button" id="cl-logout" class="px-4 py-2 rounded-xl bg-rose-500 text-white text-xs font-semibold">Keluar</button>
+          <button type="button" id="cl-sync-now" class="glass-pill-3d px-4 py-2 rounded-xl text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sinkronkan</button>
+          <button type="button" id="cl-logout" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm">Keluar</button>
         </div>
       `);
       document.getElementById('cl-close-x').onclick = closeModal;
+      if (document.getElementById('cl-profile-form')) {
+        document.getElementById('cl-profile-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const newName = String(fd.get('fullName') || '').trim();
+          const newPhone = String(fd.get('phone') || '').trim();
+          if (newName.length < 3) return showToast('Nama minimal 3 karakter', 'error');
+          const { data, error } = await sbClient.auth.updateUser({ data: { full_name: newName, phone: newPhone || '-' } });
+          if (error) return showToast('Gagal update profil: ' + error.message, 'error');
+          if (data?.user) sbUser = data.user;
+          updateCloudBadge();
+          closeModal();
+          showToast('Profil berhasil diperbarui');
+          render();
+        };
+      }
       document.getElementById('cl-sync-now').onclick = async () => { await syncWorkspaceFromCloud(); closeModal(); showToast('Data tersinkronisasi'); };
       document.getElementById('cl-logout').onclick = async () => {
         if (sbChannel && sbClient) { try { sbClient.removeChannel(sbChannel); } catch (e) { console.warn('[HikamiCashflow]', e); } sbChannel = null; }

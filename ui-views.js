@@ -34,8 +34,35 @@
 
       bindViewEvents();
       enhanceGlassSelects(root);
+      enhanceGlassDateInputs(root);
       if (window.lucide) lucide.createIcons();
       initChartsForTab(tab);
+    }
+
+    function renderSmartInputCard(badgeText, ex1, ex2, placeholder) {
+      if (isReadOnly()) return '';
+      return `
+        <section class="glass-surface rounded-2xl p-4 md:p-5 bg-gradient-to-br from-skybrand-50/90 via-white/80 to-indigo-50/80 dark:from-navy-900/90 dark:via-navy-800/85 dark:to-skybrand-900/50 border border-skybrand-200/70 dark:border-white/15 shadow-lg">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-2.5 mb-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-skybrand-500 to-indigo-500 text-white text-[11px] font-bold tracking-wide shadow-sm shrink-0">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>${escapeHtml(badgeText || 'AI Smart Input')}</span>
+              </span>
+              <p class="text-xs text-slate-600 dark:text-skybrand-100/90">Contoh: <button type="button" class="smart-example font-medium text-skybrand-700 dark:text-skybrand-300 underline decoration-skybrand-400/60 hover:opacity-80" data-ex="${escapeHtml(ex1)}">"${escapeHtml(ex1)}"</button> · <button type="button" class="smart-example font-medium text-skybrand-700 dark:text-skybrand-300 underline decoration-skybrand-400/60 hover:opacity-80" data-ex="${escapeHtml(ex2)}">"${escapeHtml(ex2)}"</button></p>
+            </div>
+            <button type="button" id="open-receipt-scan" class="glass-pill-3d self-start md:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-navy-900 dark:text-white shrink-0">
+              <i data-lucide="scan-line" class="w-4 h-4 text-skybrand-500"></i>
+              <span>Scan Struk</span>
+            </button>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="dash-smart-input" type="text" placeholder="${escapeHtml(placeholder || 'Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)')}" class="flex-1 px-4 py-2.5 rounded-xl bg-white/90 dark:bg-navy-950/60 border border-slate-200/80 dark:border-white/15 text-navy-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-400" />
+            <button type="button" id="dash-smart-submit" class="glass-btn-3d px-5 py-2.5 rounded-xl bg-skybrand-500 text-white font-bold text-sm transition shrink-0">Catat Otomatis</button>
+          </div>
+          <div id="dash-smart-preview" class="hidden mt-2.5 text-xs bg-skybrand-500/10 dark:bg-white/10 rounded-xl px-3 py-2 text-navy-900 dark:text-skybrand-100"></div>
+        </section>
+      `;
     }
 
     // -------------------- 1. DASHBOARD --------------------
@@ -49,23 +76,7 @@
 
       return `
         <!-- AI Smart Input Banner -->
-        <section class="bg-gradient-to-r from-navy-900 via-navy-800 to-skybrand-600 rounded-2xl p-4 md:p-5 text-white shadow-lg">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
-            <div class="flex items-center gap-2.5">
-              <span class="px-2.5 py-0.5 rounded-full bg-skybrand-400/25 border border-skybrand-300/40 text-skybrand-100 text-[11px] font-bold uppercase tracking-wider">AI Smart Input</span>
-              <p class="text-xs md:text-sm text-skybrand-100">Ketik transaksi alami, contoh: <button type="button" class="smart-example underline decoration-skybrand-300 hover:text-white" data-ex="Kopi kenangan 28rb pakai GoPay">"Kopi kenangan 28rb pakai GoPay"</button> atau <button type="button" class="smart-example underline decoration-skybrand-300 hover:text-white" data-ex="Beli reksadana bibit 500rb dari BCA">"Beli reksadana bibit 500rb dari BCA"</button></p>
-            </div>
-            <button type="button" id="open-receipt-scan" class="self-start md:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold transition">
-              <i data-lucide="scan-line" class="w-4 h-4"></i>
-              <span>Scan Struk</span>
-            </button>
-          </div>
-          <div class="flex flex-col sm:flex-row gap-2">
-            <input id="dash-smart-input" type="text" placeholder="Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)" class="flex-1 px-4 py-2.5 rounded-xl bg-white text-navy-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-skybrand-300" />
-            <button type="button" id="dash-smart-submit" class="px-5 py-2.5 rounded-xl bg-skybrand-400 hover:bg-skybrand-300 text-navy-950 font-bold text-sm transition shrink-0">Catat Otomatis</button>
-          </div>
-          <div id="dash-smart-preview" class="hidden mt-2.5 text-xs bg-white/10 rounded-xl px-3 py-2 text-skybrand-100"></div>
-        </section>
+        ${renderSmartInputCard('AI Smart Input', 'Kopi kenangan 28rb pakai GoPay', 'Beli reksadana bibit 500rb dari BCA', 'Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)')}
 
         ${(state.transactions.length === 0 && state.debts.length === 0) ? `
           <div class="bg-skybrand-50 dark:bg-skybrand-900/20 border border-skybrand-200 dark:border-skybrand-700/60 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
@@ -386,6 +397,7 @@
     function renderBills() {
       const totalMonthly = state.bills.reduce((s, b) => s + b.amount, 0);
       return `
+        ${renderSmartInputCard('AI Smart Input · Tagihan', 'Bayar WiFi Biznet 350rb dari BCA', 'Listrik PLN 200rb pakai GoPay', 'Catat bayar tagihan cepat... (misal: Bayar WiFi 350rb dari BCA)')}
         <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
           <div>
             <p class="text-xs text-slate-500 dark:text-slate-400">Total Beban Tagihan & Langganan Rutin</p>
@@ -542,6 +554,7 @@
     function renderDebts() {
       const m = computeMetrics();
       return `
+        ${renderSmartInputCard('AI Smart Input · Hutang/Piutang', 'Cicil HP 3jt tenor 6 bulan tempo 15 Des', 'Pinjami Budi 500rb dari BCA', 'Catat kredit/cicilan/piutang... (misal: Cicil HP 3jt tenor 6 bulan)')}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
             <p class="text-xs text-slate-500 dark:text-slate-400">Total Sisa Hutang / Cicilan</p>
@@ -699,6 +712,7 @@
       const margin = omzet > 0 ? Math.round((profit / omzet) * 100) : 0;
 
       return `
+        ${renderSmartInputCard('AI Smart Input · Bisnis', 'Omzet jualan hari ini 450rb ke BCA', 'Beli bahan baku 150rb pakai Dompet Tunai', 'Catat omzet/modal bisnis cepat...')}
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
             <p class="text-xs text-slate-500">Total Omzet</p>
@@ -757,7 +771,7 @@
                 <p class="text-sm font-semibold text-navy-900 dark:text-white">Mode Malam (Dark Mode)</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">Palet Biru Navy, Biru Muda & Putih</p>
               </div>
-              <button type="button" class="theme-toggle-btn px-3.5 py-2 rounded-xl bg-navy-900 dark:bg-skybrand-500 text-white text-xs font-semibold">Ganti Mode</button>
+              <button type="button" class="theme-toggle-btn glass-btn-3d px-3.5 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Ganti Mode</button>
             </div>
             <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
               <div>
@@ -765,8 +779,8 @@
                 <p class="text-xs text-slate-500 dark:text-slate-400">Status: ${state.pinEnabled ? 'Aktif' : 'Nonaktif'} ${state.pinHash ? '(PIN terenkripsi)' : '(Belum diatur)'}</p>
               </div>
               <div class="flex gap-2">
-                <button type="button" id="toggle-pin-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">${state.pinEnabled ? 'Nonaktifkan' : 'Aktifkan'}</button>
-                <button type="button" id="change-pin-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Ubah PIN</button>
+                <button type="button" id="toggle-pin-btn" class="glass-pill-3d px-3 py-1.5 rounded-xl text-xs font-semibold">${state.pinEnabled ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                <button type="button" id="change-pin-btn" class="glass-btn-3d px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Ubah PIN</button>
               </div>
             </div>
             <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
@@ -824,11 +838,12 @@
                 </div>
                 <div class="p-3.5 rounded-2xl bg-skybrand-50/60 dark:bg-skybrand-900/20 border border-skybrand-200/70 dark:border-skybrand-700/40 space-y-2.5">
                   <div>
-                    <p class="text-xs font-bold text-navy-900 dark:text-white">ID Kas Bersama Anda</p>
-                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Bagikan ID ini ke pasangan/tim agar mereka bisa langsung terhubung ke data Anda.</p>
-                    <div class="flex items-center gap-2 mt-1.5">
-                      <input id="my-ws-id-box" type="text" readonly value="${escapeHtml(state.workspaceId || '')}" class="flex-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-900/80 font-mono text-[11px]" />
-                      <button type="button" id="copy-ws-id-btn" class="px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold shrink-0">Salin ID</button>
+                    <p class="text-xs font-bold text-navy-900 dark:text-white">ID &amp; Link Undangan 1-Klik</p>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">Kirim link undangan ke pasangan/tim — cukup klik link untuk langsung gabung ke kas ini.</p>
+                    <div class="flex flex-wrap items-center gap-2 mt-1.5">
+                      <input id="my-ws-id-box" type="text" readonly value="${escapeHtml(state.workspaceId || '')}" class="flex-1 min-w-[140px] px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-900/80 font-mono text-[11px]" />
+                      <button type="button" id="copy-ws-id-btn" class="glass-pill-3d px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0">Salin ID</button>
+                      <button type="button" id="copy-ws-link-btn" class="glass-btn-3d px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold shrink-0">Salin Link 1-Klik</button>
                     </div>
                   </div>
                   <div class="pt-2 border-t border-skybrand-200/50 dark:border-white/10">
