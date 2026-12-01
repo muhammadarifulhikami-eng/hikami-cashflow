@@ -35,6 +35,7 @@
       bindViewEvents();
       enhanceGlassSelects(root);
       enhanceGlassDateInputs(root);
+      if (typeof enhanceThousandInputs === 'function') enhanceThousandInputs(root);
       if (window.lucide) lucide.createIcons();
       initChartsForTab(tab);
     }
@@ -734,7 +735,7 @@
 
         <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="font-bold text-navy-900 dark:text-white text-base">Catatan Kas Usaha Sampingan</h2>
+            <h2 class="font-bold text-navy-900 dark:text-white text-base">Catatan Kas Bisnis</h2>
             <p class="text-xs text-slate-500 dark:text-slate-400">Terpisah dari arus kas pribadi hingga Anda menarik profit</p>
           </div>
           <div class="flex gap-2">

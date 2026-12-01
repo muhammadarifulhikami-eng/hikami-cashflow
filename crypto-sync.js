@@ -940,7 +940,7 @@
       openModal(`
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-base font-bold text-navy-900 dark:text-white">${isEdit ? 'Edit Profil' : 'Profil &amp; Keamanan Akun'}</h3>
-          <button type="button" id="cl-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+          <button type="button" id="cl-close-x" aria-label="Tutup" class="glass-btn-3d w-8 h-8 rounded-full bg-skybrand-400 text-white flex items-center justify-center shadow-md shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
 
         <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-gradient-to-r from-skybrand-500/15 via-indigo-500/10 to-cyan-500/15 border border-skybrand-300/40 dark:border-white/15 mb-3">
@@ -993,8 +993,7 @@
               <i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Edit Profil</span>
             </button>
             <div class="flex gap-2">
-              <button type="button" id="cl-sync-now" class="glass-pill-3d px-3.5 py-2 rounded-xl text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sinkronkan</button>
-              <button type="button" id="cl-logout" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm">Keluar</button>
+              <button type="button" id="cl-logout" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm">Keluar</button>
             </div>
           </div>
         `}

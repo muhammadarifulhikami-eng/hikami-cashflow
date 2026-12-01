@@ -60,10 +60,13 @@
       if (!raw) return null;
       const lower = raw.toLowerCase();
 
-      // Parse amount (e.g., 28rb, 500k, 1.5jt, 1,5 juta, 250000)
+      // Parse amount (e.g., 28rb, 500k, 1.5jt, 4,5 juta, 4.500.000, 250000)
       let amount = 0;
+      const dottedMatch = lower.match(/\b(\d{1,3}(?:\.\d{3})+)\b/);
       const amtMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/);
-      if (amtMatch) {
+      if (dottedMatch && !/\b(jt|juta|rb|ribu|k|m)\b/.test(lower)) {
+        amount = parseInt(dottedMatch[1].replace(/\./g, ''), 10) || 0;
+      } else if (amtMatch) {
         let num = parseFloat(amtMatch[1].replace(',', '.'));
         const unit = amtMatch[2] || '';
         if (unit === 'jt' || unit === 'juta' || unit === 'm') num *= 1_000_000;
@@ -170,7 +173,19 @@
         return { isDebt: true, debtKind, debtName, counterparty, amount, tenorMonths, installmentAmount, dueDate, accountId, note: raw };
       }
 
-      return { isDebt: false, type, amount, accountId, toAccountId, category, note: raw };
+      // Business Context Routing (Tab Bisnis or explicit business keywords)
+      const isBizTab = state.activeTab === 'business';
+      const isExplicitBiz = /\b(omzet|hpp|modal bisnis|kulak|kulakan)\b/.test(lower);
+      if (isBizTab || isExplicitBiz) {
+        let bizKind = 'hpp';
+        if (/\b(omzet|jual|penjualan|terjual|laku|order|pendapatan|masuk)\b/.test(lower)) bizKind = 'omzet';
+        else if (/\b(operasional|ops|iklan|ads|ongkir|packing|listrik|wifi|sewa|gaji)\b/.test(lower)) bizKind = 'ops';
+        else bizKind = 'hpp';
+        const bizLabel = bizKind === 'omzet' ? 'Omzet / Penjualan' : bizKind === 'ops' ? 'Biaya Operasional' : 'Modal / HPP';
+        return { isBusiness: true, isDebt: false, bizKind, bizLabel, item: raw, amount, accountId, note: raw };
+      }
+
+      return { isDebt: false, isBusiness: false, type, amount, accountId, toAccountId, category, note: raw };
     }
 
     // ==================== MUTATIONS ====================
@@ -315,7 +330,7 @@
       id: {
         dashboard: 'Dashboard', transactions: 'Transaksi & Budget', accounts: 'Multi-Akun',
         bills: 'Tagihan & Rutin', assets: 'Aset & Sinking Fund', investments: 'Portofolio Investasi',
-        debts: 'Hutang & Piutang', reports: 'Laporan & AI Analisis', business: 'Bisnis Sampingan',
+        debts: 'Hutang & Piutang', reports: 'Laporan & AI Analisis', business: 'Bisnis',
         settings: 'Pengaturan & Keamanan'
       },
       en: {
@@ -573,7 +588,7 @@
       { id: 'investments', label: 'Portofolio Investasi', icon: 'trending-up', subtitle: 'Saham, Reksa Dana, Emas, SBN & Crypto berbasis target' },
       { id: 'debts', label: 'Hutang & Piutang', icon: 'receipt', subtitle: 'Pantau cicilan, pengingat H-7 & update saldo kas otomatis' },
       { id: 'reports', label: 'Laporan & AI Analisis', icon: 'sparkles', subtitle: '4-Level Analisis AI (Deskriptif–Preskriptif), Export Excel & PDF' },
-      { id: 'business', label: 'Bisnis Sampingan', icon: 'briefcase', subtitle: 'Pisahkan omzet, modal/HPP, dan margin profit usaha sampingan' },
+      { id: 'business', label: 'Bisnis', icon: 'briefcase', subtitle: 'Pisahkan omzet, modal/HPP, dan margin profit bisnis' },
       { id: 'settings', label: 'Pengaturan & Keamanan', icon: 'settings', subtitle: 'Kunci PIN, Mode Malam/Terang, Kurs Mata Uang & Backup Data' }
     ];
 
@@ -617,6 +632,39 @@
       });
     }
 
+// ==================== THOUSAND SEPARATOR INPUTS ====================
+    function enhanceThousandInputs(container) {
+      if (!container) return;
+      const targetNames = new Set(['amount', 'balance', 'cost', 'targetAmount', 'currentAmount', 'totalAmount', 'installmentAmount', 'buyPrice', 'currentPrice', 'USD', 'SGD']);
+      const formatDigits = (raw) => {
+        const digits = String(raw || '').replace(/[^\d]/g, '');
+        if (!digits) return '';
+        return Number(digits).toLocaleString('id-ID');
+      };
+      container.querySelectorAll('input[type="number"]').forEach(inp => {
+        const name = inp.getAttribute('name') || '';
+        if (!targetNames.has(name) && !name.startsWith('b-')) return;
+        if (inp.dataset.thousandBound === '1') return;
+        inp.dataset.thousandBound = '1';
+        inp.type = 'text';
+        inp.inputMode = 'numeric';
+        if (inp.value) inp.value = formatDigits(inp.value);
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/[^\d]/g, '');
+          inp.value = digits ? Number(digits).toLocaleString('id-ID') : '';
+        });
+        const form = inp.closest('form');
+        if (form && form.dataset.thousandSubmitBound !== '1') {
+          form.dataset.thousandSubmitBound = '1';
+          form.addEventListener('submit', () => {
+            form.querySelectorAll('input[data-thousand-bound="1"]').forEach(el => {
+              el.value = el.value.replace(/\./g, '');
+            });
+          }, true);
+        }
+      });
+    }
+
 // ==================== MODALS ====================
     function openModal(html) {
       const box = document.getElementById('modal-box');
@@ -624,6 +672,7 @@
       document.getElementById('modal-root').classList.remove('hidden');
       enhanceGlassSelects(box);
       enhanceGlassDateInputs(box);
+      enhanceThousandInputs(box);
       if (window.lucide) lucide.createIcons();
     }
 
@@ -853,7 +902,9 @@
           const p = parseSmartInput(smartInput.value);
           if (p && p.amount > 0) {
             smartPreview.classList.remove('hidden');
-            if (p.isDebt) {
+            if (p.isBusiness) {
+              smartPreview.innerHTML = `Terdeteksi: <strong>BISNIS (${escapeHtml(p.bizLabel)})</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · <strong>${escapeHtml(p.item)}</strong> → Masuk ke <strong>Catatan Bisnis</strong>`;
+            } else if (p.isDebt) {
               smartPreview.innerHTML = `Terdeteksi: <strong>${p.debtKind.toUpperCase()}</strong> · <strong>${escapeHtml(p.debtName)}</strong> · Total <strong>${formatRp(p.amount)}</strong> · Tenor <strong>${p.tenorMonths} bln</strong> (${formatRp(p.installmentAmount)}/bln) · Tempo <strong>${p.dueDate}</strong> → Masuk ke <strong>Hutang &amp; Piutang</strong>`;
             } else {
               const acc = state.accounts.find(a => a.id === p.accountId);
@@ -867,6 +918,24 @@
           const p = parseSmartInput(smartInput.value);
           if (!p || p.amount <= 0) {
             showToast('Masukkan deskripsi dan nominal, misal: Kopi 25rb pakai GoPay', 'error');
+            return;
+          }
+          if (p.isBusiness) {
+            if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+            state.businessEntries.unshift({
+              id: 'biz-' + Date.now(),
+              date: todayISO(),
+              kind: p.bizKind,
+              item: p.item,
+              amount: p.amount,
+              updatedAt: Date.now()
+            });
+            logActivity('Bisnis', `${p.bizLabel}: ${p.item} (${formatRp(p.amount)})`);
+            saveState();
+            smartInput.value = '';
+            smartPreview.classList.add('hidden');
+            showToast(`Masuk ke Bisnis (${p.bizLabel}): ${formatRp(p.amount)}`);
+            render();
             return;
           }
           if (p.isDebt) {
@@ -2002,30 +2071,36 @@
       }
 
       // Business view handlers
-      if (document.getElementById('biz-add-btn')) {
-        document.getElementById('biz-add-btn').onclick = () => {
-          openModal(`
-            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Catat Transaksi Bisnis Sampingan</h3>
-            <form id="biz-form" class="space-y-3 text-sm">
-              <select name="kind" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
-                <option value="omzet">Omzet / Penjualan</option><option value="hpp">Modal / HPP</option><option value="ops">Biaya Operasional</option>
-              </select>
-              <input name="item" required placeholder="Keterangan (misal: Jual iPhone 13)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
-              <input name="amount" type="number" required placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
-              <div class="flex justify-end gap-2">
-                <button type="button" id="bz-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
-                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
-              </div>
-            </form>
-          `);
-          document.getElementById('bz-cancel').onclick = closeModal;
-          document.getElementById('biz-form').onsubmit = (e) => {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            state.businessEntries.unshift({ id: 'biz-' + Date.now(), date: todayISO(), kind: fd.get('kind'), item: fd.get('item'), amount: Number(fd.get('amount')) });
-            saveState(); closeModal(); showToast('Catatan bisnis disimpan'); render();
-          };
+      const openAddBusinessModal = () => {
+        if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+        openModal(`
+          <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Catat Transaksi Bisnis</h3>
+          <form id="biz-form" class="space-y-3 text-sm">
+            <select name="kind" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+              <option value="omzet">Omzet / Penjualan</option><option value="hpp">Modal / HPP</option><option value="ops">Biaya Operasional</option>
+            </select>
+            <input name="item" required placeholder="Keterangan (misal: Beli Infinix Note 60 Pro)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            <input name="amount" type="number" required placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            <div class="flex justify-end gap-2">
+              <button type="button" id="bz-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+              <button type="submit" class="glass-btn-3d px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('bz-cancel').onclick = closeModal;
+        document.getElementById('biz-form').onsubmit = (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const amt = Number(String(fd.get('amount') || '').replace(/\./g, ''));
+          if (!amt || amt <= 0) return showToast('Nominal harus lebih dari 0', 'error');
+          state.businessEntries.unshift({ id: 'biz-' + Date.now(), date: todayISO(), kind: fd.get('kind'), item: fd.get('item'), amount: amt, updatedAt: Date.now() });
+          logActivity('Bisnis', `${fd.get('kind').toUpperCase()}: ${fd.get('item')} (${formatRp(amt)})`);
+          saveState(); closeModal(); showToast('Catatan bisnis disimpan'); render();
         };
+      };
+      window._openAddBusinessModal = openAddBusinessModal;
+      if (document.getElementById('biz-add-btn')) {
+        document.getElementById('biz-add-btn').onclick = openAddBusinessModal;
       }
       if (document.getElementById('biz-withdraw-btn')) {
         document.getElementById('biz-withdraw-btn').onclick = () => {
@@ -2166,8 +2241,8 @@
       render();
       openPinOverlay();
     };
-    document.getElementById('sidebar-quick-add').onclick = () => openAddTransactionModal();
-    document.getElementById('mobile-fab-add').onclick = () => openAddTransactionModal();
+    document.getElementById('sidebar-quick-add').onclick = () => (state.activeTab === 'business' && window._openAddBusinessModal ? window._openAddBusinessModal() : openAddTransactionModal());
+    document.getElementById('mobile-fab-add').onclick = () => (state.activeTab === 'business' && window._openAddBusinessModal ? window._openAddBusinessModal() : openAddTransactionModal());
     document.getElementById('mobile-menu-btn').onclick = () => document.getElementById('mobile-drawer').classList.remove('hidden');
     document.getElementById('mobile-drawer-close').onclick = closeMobileDrawer;
     document.getElementById('mobile-drawer-backdrop').onclick = closeMobileDrawer;
