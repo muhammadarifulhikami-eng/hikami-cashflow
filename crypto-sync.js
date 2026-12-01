@@ -1068,9 +1068,11 @@
     function formatRpShort(amount) {
       if (state.privacyMode) return 'Rp •••';
       const n = Number(amount) || 0;
-      if (Math.abs(n) >= 1_000_000_000) return 'Rp' + (n / 1_000_000_000).toFixed(1).replace('.', ',') + 'M';
-      if (Math.abs(n) >= 1_000_000) return 'Rp' + (n / 1_000_000).toFixed(1).replace('.', ',') + 'jt';
-      if (Math.abs(n) >= 1_000) return 'Rp' + Math.round(n / 1_000) + 'rb';
+      const prefix = n < 0 ? '-Rp' : 'Rp';
+      const abs = Math.abs(n);
+      if (abs >= 1_000_000_000) return prefix + (abs / 1_000_000_000).toFixed(1).replace('.', ',') + 'M';
+      if (abs >= 1_000_000) return prefix + (abs / 1_000_000).toFixed(1).replace('.', ',') + 'jt';
+      if (abs >= 1_000) return prefix + Math.round(abs / 1_000) + 'rb';
       return formatRp(n);
     }
 

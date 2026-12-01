@@ -644,7 +644,7 @@
 // ==================== THOUSAND SEPARATOR INPUTS ====================
     function enhanceThousandInputs(container) {
       if (!container) return;
-      const targetNames = new Set(['amount', 'balance', 'cost', 'targetAmount', 'currentAmount', 'totalAmount', 'installmentAmount', 'buyPrice', 'currentPrice', 'USD', 'SGD']);
+      const targetNames = new Set(['amount', 'balance', 'cost', 'estimatedCost', 'currentValue', 'targetValue', 'targetAmount', 'currentAmount', 'totalAmount', 'installmentAmount', 'buyPrice', 'currentPrice', 'USD', 'SGD']);
       const formatDigits = (raw) => {
         const digits = String(raw || '').replace(/[^\d]/g, '');
         if (!digits) return '';
@@ -691,6 +691,8 @@
 
     function openAddTransactionModal(prefill = {}) {
       const accOpts = state.accounts.map(a => `<option value="${a.id}" ${prefill.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRpShort(a.balance)})</option>`).join('');
+      const defaultToId = prefill.toAccountId || state.accounts[1]?.id || state.accounts[0]?.id || '';
+      const toAccOpts = state.accounts.map(a => `<option value="${a.id}" ${defaultToId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRpShort(a.balance)})</option>`).join('');
       const catOpts = [...CATEGORIES_EXPENSE, ...CATEGORIES_INCOME].filter((v, i, a) => a.indexOf(v) === i)
         .map(c => `<option value="${escapeHtml(c)}" ${prefill.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
       openModal(`
@@ -714,7 +716,7 @@
             </div>
             <div id="tx-to-acc-wrap" class="${prefill.type === 'transfer' ? '' : 'hidden'}">
               <label class="text-[11px] text-slate-500">Akun Tujuan</label>
-              <select name="toAccountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <select name="toAccountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${toAccOpts}</select>
             </div>
             <div id="tx-cat-wrap" class="${prefill.type === 'transfer' ? 'hidden' : ''}">
               <label class="text-[11px] text-slate-500">Kategori</label>
@@ -1155,7 +1157,7 @@
           addTransaction({ date: todayISO(), type: 'expense', amount: b.amount, category: b.category, accountId: b.accountId, note: `Bayar Tagihan: ${b.name}` });
           const d = new Date(b.dueDate + 'T00:00:00');
           d.setMonth(d.getMonth() + 1);
-          b.dueDate = d.toISOString().slice(0, 10);
+          b.dueDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           saveState();
           showToast(`${b.name} dicatat & jadwal dimajukan ke ${b.dueDate}`);
           render();

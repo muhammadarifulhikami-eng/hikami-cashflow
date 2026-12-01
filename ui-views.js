@@ -335,7 +335,8 @@
                   Belum ada batas pengeluaran bulanan. Klik <strong>Atur Limit</strong> untuk membatasi pengeluaran per kategori (misal: Makanan, Transportasi).
                 </div>
               ` : state.budgets.map(b => {
-                const spent = state.transactions.filter(t => t.type === 'expense' && t.category === b.category).reduce((s, t) => s + t.amount, 0);
+                const thisYM = todayISO().slice(0, 7);
+                const spent = state.transactions.filter(t => t.type === 'expense' && t.category === b.category && String(t.date || '').startsWith(thisYM)).reduce((s, t) => s + t.amount, 0);
                 const pct = Math.min(100, Math.round((spent / Math.max(1, b.limit)) * 100));
                 const over = spent > b.limit;
                 return `
@@ -640,10 +641,10 @@
           const repMonth = window._repMonth || todayISO().slice(0, 7);
           const monthTx = state.transactions.filter(t => String(t.date || '').startsWith(repMonth));
           const rev = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-          const bizRev = (state.businessEntries || []).filter(b => b.kind === 'Omzet' && String(b.date || '').startsWith(repMonth)).reduce((s, b) => s + b.amount, 0);
+          const bizRev = (state.businessEntries || []).filter(b => String(b.kind || '').toLowerCase() === 'omzet' && String(b.date || '').startsWith(repMonth)).reduce((s, b) => s + b.amount, 0);
           const totalOmzet = rev + bizRev;
           const opex = monthTx.filter(t => t.type === 'expense' && t.category !== 'Investasi').reduce((s, t) => s + t.amount, 0);
-          const bizCost = (state.businessEntries || []).filter(b => b.kind !== 'Omzet' && String(b.date || '').startsWith(repMonth)).reduce((s, b) => s + b.amount, 0);
+          const bizCost = (state.businessEntries || []).filter(b => String(b.kind || '').toLowerCase() !== 'omzet' && String(b.date || '').startsWith(repMonth)).reduce((s, b) => s + b.amount, 0);
           const totalCost = opex + bizCost;
           const netProfit = totalOmzet - totalCost;
           const margin = totalOmzet > 0 ? Math.round((netProfit / totalOmzet) * 100) : 0;

@@ -1,3 +1,7 @@
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   background-color: #dbeafe;
@@ -9,7 +13,11 @@ body {
     linear-gradient(135deg, #e0f2fe 0%, #eef2ff 50%, #ecfeff 100%);
   background-attachment: fixed;
 }
-html.dark body {
+html.dark html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+body {
   background-color: #050a18;
   background-image:
     radial-gradient(at 12% 8%, rgba(14, 165, 233, 0.34) 0px, transparent 46%),
@@ -123,7 +131,11 @@ html.dark #mobile-bottom-nav {
 #print-report-sheet { display: none; }
 @page { size: A4; margin: 12mm; }
 @media print {
-  html, body {
+  html, html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+body {
     height: auto !important;
     min-height: 0 !important;
     background: #ffffff !important;
