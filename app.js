@@ -420,13 +420,19 @@
       'Alokasi Investasi': 'Investment Allocation', 'Dana Darurat': 'Emergency Fund',
       'Rasio Cicilan': 'Debt Ratio', 'Hari Ini': 'Today',
       'Tambah ke Kalender (.ICS)': 'Add to Calendar (.ICS)',
-      'Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)': 'Type transaction... (e.g., Lunch 45rb via GoPay)'
+      'Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)': 'Type transaction... (e.g., Lunch 45rb via GoPay)',
+      'Bisnis': 'Business', 'Bisnis & Usaha': 'Business & Ventures',
+      'Tagihan': 'Bills', 'Hutang': 'Debts', 'Piutang': 'Receivables',
+      'Laporan': 'Reports', 'Pengaturan': 'Settings', 'Akun': 'Accounts',
+      'Aset': 'Assets', 'Tabungan': 'Savings', 'Profil': 'Profile'
     };
 
     const TR_SKIP_RE = /^(Hikami(\s+Cashflow)?|©\s*HIKAMI-DEV.*|HIKAMI-DEV|Light|Dark|ID|EN|Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS|BCA|BRI|BNI|Mandiri|GoPay|OVO|Dana|QRIS|ShopeePay|AI Smart Input.*)$/i;
+    const TR_CACHE_KEY = 'hc_tr_cache_v2';
+    try { localStorage.removeItem('hc_tr_cache'); } catch (e) {}
     const _trCache = (() => {
       try {
-        const raw = JSON.parse(localStorage.getItem('hc_tr_cache') || '{}');
+        const raw = JSON.parse(localStorage.getItem(TR_CACHE_KEY) || '{}');
         let dirty = false;
         for (const k of Object.keys(raw)) {
           const v = String(raw[k] || '');
@@ -435,7 +441,7 @@
             dirty = true;
           }
         }
-        if (dirty) localStorage.setItem('hc_tr_cache', JSON.stringify(raw));
+        if (dirty) localStorage.setItem(TR_CACHE_KEY, JSON.stringify(raw));
         return raw;
       } catch (e) { return {}; }
     })();
@@ -451,9 +457,15 @@
         .then(r => { if (!r.ok) throw new Error('tr'); return r.json(); })
         .then(d => {
           const tr = Array.isArray(d?.[0]) ? d[0].map(p => p?.[0] || '').join('').trim() : '';
-          if (tr && tr.toLowerCase() !== s.toLowerCase() && !/MYMEMORY|WARNING|USAGELIMITS|https?:\/\//i.test(tr) && tr.length < s.length * 3 + 40) {
+          if (
+            tr &&
+            tr.toLowerCase() !== s.toLowerCase() &&
+            !/MYMEMORY|WARNING|USAGELIMITS|https?:\/\//i.test(tr) &&
+            !(tr.includes('?') && !s.includes('?')) &&
+            tr.length < s.length * 3 + 40
+          ) {
             _trCache[s] = tr;
-            try { localStorage.setItem('hc_tr_cache', JSON.stringify(_trCache)); } catch (e) {}
+            try { localStorage.setItem(TR_CACHE_KEY, JSON.stringify(_trCache)); } catch (e) {}
             if (state.lang === 'en') translateDOM(document.body);
           }
         })
