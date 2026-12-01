@@ -60,19 +60,28 @@
       if (!raw) return null;
       const lower = raw.toLowerCase();
 
-      // Parse amount (e.g., 28rb, 500k, 1.5jt, 4,5 juta, 4.500.000, 250000)
+      // Parse amount (prioritize explicit units like 4,5 juta / 28rb, then dotted thousands 4.500.000, then last standalone number so "Note 60 Pro 4,5 juta" -> 4.500.000)
       let amount = 0;
+      const unitMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)\b/);
       const dottedMatch = lower.match(/\b(\d{1,3}(?:\.\d{3})+)\b/);
-      const amtMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/);
-      if (dottedMatch && !/\b(jt|juta|rb|ribu|k|m)\b/.test(lower)) {
-        amount = parseInt(dottedMatch[1].replace(/\./g, ''), 10) || 0;
-      } else if (amtMatch) {
-        let num = parseFloat(amtMatch[1].replace(',', '.'));
-        const unit = amtMatch[2] || '';
+      const rpMatch = lower.match(/\brp\.?\s*(\d+(?:[.,]\d+)?)\b/);
+      if (unitMatch) {
+        let num = parseFloat(unitMatch[1].replace(',', '.'));
+        const unit = unitMatch[2];
         if (unit === 'jt' || unit === 'juta' || unit === 'm') num *= 1_000_000;
         else if (unit === 'rb' || unit === 'ribu' || unit === 'k') num *= 1_000;
-        else if (num < 1000 && !lower.includes('rp')) num *= 1_000; // e.g. "kopi 25" -> 25.000
         amount = Math.round(num);
+      } else if (dottedMatch) {
+        amount = parseInt(dottedMatch[1].replace(/\./g, ''), 10) || 0;
+      } else if (rpMatch) {
+        amount = Math.round(parseFloat(rpMatch[1].replace(',', '.')) || 0);
+      } else {
+        const allNums = [...lower.matchAll(/\b(\d+(?:[.,]\d+)?)\b/g)];
+        if (allNums.length) {
+          let num = parseFloat(allNums[allNums.length - 1][1].replace(',', '.'));
+          if (num < 1000) num *= 1_000;
+          amount = Math.round(num);
+        }
       }
 
       // Detect type
