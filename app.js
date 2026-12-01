@@ -409,40 +409,61 @@
       'Perawatan Aset': 'Asset Maintenance', 'Lainnya': 'Others',
       'Gaji & Honor': 'Salary & Wages', 'Usaha Sampingan': 'Business Income',
       'Dividen & Bunga': 'Dividends & Interest', 'Piutang Masuk': 'Receivables Collected',
-      'Dompet Tunai': 'Cash Wallet'
+      'Dompet Tunai': 'Cash Wallet',
+      'Personal, Family & UMKM': 'Personal, Family & MSME',
+      'Keuangan Personal, Keluarga & UMKM': 'Personal, Family & MSME Finance',
+      'Malam': 'Dark', 'Terang': 'Light', 'Contoh:': 'Example:',
+      'Menabung': 'Savings', 'Penuh': 'Full', 'Pemilik': 'Owner',
+      'Tidak ada transaksi': 'No transactions yet',
+      'Belum ada data': 'No data yet',
+      'Cetak PDF': 'Print PDF', 'Ringkasan': 'Summary', 'Bulan': 'Month'
     };
 
+    const TR_SKIP_RE = /^(Hikami(\s+Cashflow)?|©\s*HIKAMI-DEV.*|HIKAMI-DEV|Light|Dark|ID|EN|Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS|BCA|BRI|BNI|Mandiri|GoPay|OVO|Dana|QRIS|ShopeePay|AI Smart Input.*)$/i;
     const _trCache = (() => {
-      try { return JSON.parse(localStorage.getItem('hc_tr_cache') || '{}'); } catch (e) { return {}; }
+      try {
+        const raw = JSON.parse(localStorage.getItem('hc_tr_cache') || '{}');
+        let dirty = false;
+        for (const k of Object.keys(raw)) {
+          const v = String(raw[k] || '');
+          if (!v || /MYMEMORY|WARNING|USAGELIMITS|QUERY LENGTH|https?:\/\//i.test(v) || TR_SKIP_RE.test(k)) {
+            delete raw[k];
+            dirty = true;
+          }
+        }
+        if (dirty) localStorage.setItem('hc_tr_cache', JSON.stringify(raw));
+        return raw;
+      } catch (e) { return {}; }
     })();
     const _trPending = new Set();
+    let _trRemoteDisabled = false;
 
     function queueAutoTranslate(orig) {
       const s = String(orig || '').trim();
-      if (!s || s.length < 3 || s.length > 260 || /^[0-9Rp$.,+\-:%\s/·•()]+$/.test(s)) return;
-      if (EN_EXACT[s] || _trCache[s] || _trPending.has(s) || !navigator.onLine) return;
+      if (_trRemoteDisabled || !s || s.length < 3 || s.length > 260 || /^[0-9Rp$.,+\-:%\s/·•()]+$/.test(s)) return;
+      if (TR_SKIP_RE.test(s) || EN_EXACT[s] || _trCache[s] || _trPending.has(s) || !navigator.onLine) return;
       _trPending.add(s);
-      fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(s)}&langpair=id|en`)
-        .then(r => r.json())
+      fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=id&tl=en&dt=t&q=${encodeURIComponent(s)}`)
+        .then(r => { if (!r.ok) throw new Error('tr'); return r.json(); })
         .then(d => {
-          const tr = d?.responseData?.translatedText;
-          if (tr && tr.toLowerCase() !== s.toLowerCase()) {
+          const tr = Array.isArray(d?.[0]) ? d[0].map(p => p?.[0] || '').join('').trim() : '';
+          if (tr && tr.toLowerCase() !== s.toLowerCase() && !/MYMEMORY|WARNING|USAGELIMITS|https?:\/\//i.test(tr) && tr.length < s.length * 3 + 40) {
             _trCache[s] = tr;
             try { localStorage.setItem('hc_tr_cache', JSON.stringify(_trCache)); } catch (e) {}
             if (state.lang === 'en') translateDOM(document.body);
           }
         })
-        .catch(() => {})
+        .catch(() => { _trRemoteDisabled = true; })
         .finally(() => _trPending.delete(s));
     }
 
     function translateTextString(txt) {
       const trimmed = txt.trim();
-      if (!trimmed) return null;
+      if (!trimmed || TR_SKIP_RE.test(trimmed)) return null;
       if (EN_EXACT[trimmed]) return txt.replace(trimmed, EN_EXACT[trimmed]);
-      if (_trCache[trimmed]) return txt.replace(trimmed, _trCache[trimmed]);
+      if (_trCache[trimmed] && !/MYMEMORY|WARNING|USAGELIMITS/i.test(_trCache[trimmed])) return txt.replace(trimmed, _trCache[trimmed]);
       // Queue background auto-translation for new Indonesian user phrases
-      if (/[a-zA-Z]{3,}/.test(trimmed) && !/^(Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS)/.test(trimmed)) {
+      if (/[a-zA-Z]{3,}/.test(trimmed)) {
         queueAutoTranslate(trimmed);
       }
       return null;

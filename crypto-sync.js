@@ -809,41 +809,57 @@
     }
 
     async function createWorkspace(name) {
-      if (!sbClient || !sbUser) return;
+      if (!sbClient || !sbUser) {
+        showToast('Silakan masuk akun Cloud terlebih dahulu untuk membuat workspace.', 'error');
+        if (typeof openAuthModal === 'function') openAuthModal();
+        return;
+      }
       const cleanName = String(name || '').trim();
       if (!cleanName) return showToast('Nama workspace tidak boleh kosong', 'error');
-      const { data: wsRow, error: wsErr } = await sbClient
-        .from('workspaces')
-        .insert({ name: cleanName, owner_id: sbUser.id })
-        .select('id, name')
-        .single();
-      if (wsErr || !wsRow) {
-        return showToast('Gagal membuat workspace: ' + (wsErr?.message || 'Error'), 'error');
+      try {
+        showToast('Membuat workspace "' + cleanName + '"...');
+        const { data: wsRow, error: wsErr } = await sbClient
+          .from('workspaces')
+          .insert({ name: cleanName, owner_id: sbUser.id })
+          .select('id, name')
+          .single();
+        if (wsErr || !wsRow) {
+          return showToast('Gagal membuat workspace: ' + (wsErr?.message || 'Periksa izin akun atau koneksi.'), 'error');
+        }
+        const userEmail = String(sbUser.email || '').toLowerCase();
+        const userName = sbUser.user_metadata?.full_name || userEmail.split('@')[0] || 'Pemilik';
+        const { error: memErr } = await sbClient.from('workspace_members').insert({
+          workspace_id: wsRow.id,
+          user_id: sbUser.id,
+          email: userEmail,
+          name: userName,
+          access: 'Penuh',
+          status: 'active'
+        });
+        if (memErr) {
+          return showToast('Gagal menambahkan anggota workspace: ' + memErr.message, 'error');
+        }
+        const { error: stErr } = await sbClient.from('workspace_states').insert({
+          workspace_id: wsRow.id,
+          state_json: {},
+          updated_by: sbUser.id
+        });
+        if (stErr) {
+          return showToast('Gagal inisialisasi data workspace: ' + stErr.message, 'error');
+        }
+        // Reset local financial arrays for fresh workspace
+        const keepLocal = {
+          theme: state.theme, lang: state.lang, privacyMode: state.privacyMode,
+          pinEnabled: state.pinEnabled, pinHash: state.pinHash, pinSalt: state.pinSalt, pinLength: state.pinLength,
+          supabaseUrl: state.supabaseUrl, supabaseKey: state.supabaseKey
+        };
+        state = { ...structuredClone(DEFAULT_STATE), ...keepLocal, workspaceId: wsRow.id, cloudEmail: sbUser.email || '' };
+        saveState(true);
+        await switchWorkspace(wsRow.id);
+        showToast('Workspace "' + cleanName + '" berhasil dibuat!');
+      } catch (err) {
+        showToast('Gagal membuat workspace: ' + (err?.message || 'Terjadi kesalahan jaringan'), 'error');
       }
-      const userEmail = String(sbUser.email || '').toLowerCase();
-      const userName = sbUser.user_metadata?.full_name || userEmail.split('@')[0] || 'Pemilik';
-      await sbClient.from('workspace_members').insert({
-        workspace_id: wsRow.id,
-        user_id: sbUser.id,
-        email: userEmail,
-        name: userName,
-        access: 'Penuh',
-        status: 'active'
-      });
-      await sbClient.from('workspace_states').insert({
-        workspace_id: wsRow.id,
-        state_json: {},
-        updated_by: sbUser.id
-      });
-      // Reset local financial arrays for fresh workspace
-      const keepLocal = {
-        theme: state.theme, privacyMode: state.privacyMode,
-        pinEnabled: state.pinEnabled, pinHash: state.pinHash, pinSalt: state.pinSalt, pinLength: state.pinLength,
-        supabaseUrl: state.supabaseUrl, supabaseKey: state.supabaseKey
-      };
-      state = { ...structuredClone(DEFAULT_STATE), ...keepLocal, workspaceId: wsRow.id, cloudEmail: sbUser.email || '' };
-      saveState(true);
-      await switchWorkspace(wsRow.id);
     }
 
     function promptWorkspacePassphraseModal(wsId) {
@@ -1072,8 +1088,8 @@
       }
     }
 
-    const APP_VERSION = '1.0.37';
-    const APP_BUILD = 37;
+    const APP_VERSION = '1.0.38';
+    const APP_BUILD = 38;
     const VERSION_URL = 'https://hikami-cashflow.vercel.app/version.json';
 
     function openAppUpdateModal(remote) {
