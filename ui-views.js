@@ -688,7 +688,10 @@
                 </div>
               </div>
               <p class="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 rounded-xl px-3 py-2">
-                <strong>Catatan Pajak (PP 55/2022):</strong> UMKM Orang Pribadi dengan total omzet bruto <strong>≤ Rp500 juta/tahun bebas PPh Final 0,5%</strong>. Nilai di atas adalah simulasi tarif bila melebihi batas PTKP omzet.
+                ${t(
+                  '<strong>Catatan Pajak (PP 55/2022):</strong> UMKM Orang Pribadi dengan total omzet bruto <strong>≤ Rp500 juta/tahun bebas PPh Final 0,5%</strong>. Nilai di atas adalah simulasi tarif bila melebihi batas PTKP omzet.',
+                  '<strong>Tax Note (PP 55/2022):</strong> Individual MSMEs with gross revenue <strong>≤ Rp500M/year are exempt from 0.5% Final Tax</strong>. The value above is a rate simulation if exceeding the threshold.'
+                )}
               </p>
             </div>
           `;
@@ -698,22 +701,34 @@
           <div class="print-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-skybrand-100 text-skybrand-700 dark:bg-skybrand-500/20 dark:text-skybrand-300">1. Analisis Deskriptif</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Apa yang Terjadi Saat Ini</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Total pemasukan tercatat <strong>${formatRp(m.incomeTotal)}</strong> dengan pengeluaran operasional <strong>${formatRp(m.expensePure)}</strong>, menghasilkan arus kas bersih <strong>${formatRp(surplus)}</strong>. Pos pengeluaran terbesar berasal dari <strong>${escapeHtml(biggestCat)}</strong>.</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${t(
+              `Total pemasukan tercatat <strong>${formatRp(m.incomeTotal)}</strong> dengan pengeluaran operasional <strong>${formatRp(m.expensePure)}</strong>, menghasilkan arus kas bersih <strong>${formatRp(surplus)}</strong>. Pos pengeluaran terbesar berasal dari <strong>${escapeHtml(biggestCat)}</strong>.`,
+              `Total recorded income is <strong>${formatRp(m.incomeTotal)}</strong> with operational expenses of <strong>${formatRp(m.expensePure)}</strong>, resulting in net cashflow of <strong>${formatRp(surplus)}</strong>. The largest expense category is <strong>${escapeHtml(biggestCat)}</strong>.`
+            )}</p>
           </div>
           <div class="print-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-200">2. Analisis Diagnostik</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Mengapa Kondisi Ini Terjadi</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Skor kesehatan finansial Anda berada di angka <strong>${m.healthScore}/100 (Grade ${m.grade})</strong>. Rasio cicilan hutang terhadap pemasukan sebesar <strong>${m.debtServiceRatio}%</strong> (batas aman ≤30%) dan alokasi investasi tercatat <strong>${m.investRate}%</strong>.</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${t(
+              `Skor kesehatan finansial Anda berada di angka <strong>${m.healthScore}/100 (Grade ${m.grade})</strong>. Rasio cicilan hutang terhadap pemasukan sebesar <strong>${m.debtServiceRatio}%</strong> (batas aman ≤30%) dan alokasi investasi tercatat <strong>${m.investRate}%</strong>.`,
+              `Your financial health score is <strong>${m.healthScore}/100 (Grade ${m.grade})</strong>. Your debt-to-income ratio is <strong>${m.debtServiceRatio}%</strong> (safe limit ≤30%) and investment allocation is <strong>${m.investRate}%</strong>.`
+            )}</p>
           </div>
           <div class="print-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">3. Analisis Prediktif</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Proyeksi 6 Bulan ke Depan</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Dengan mempertahankan surplus bulanan saat ini, kekayaan bersih (Net Worth) Anda diproyeksikan tumbuh dari <strong>${formatRp(m.netWorth)}</strong> menjadi sekitar <strong>${formatRp(projectedNetWorth6M)}</strong> dalam 6 bulan ke depan.</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${t(
+              `Dengan mempertahankan surplus bulanan saat ini, kekayaan bersih (Net Worth) Anda diproyeksikan tumbuh dari <strong>${formatRp(m.netWorth)}</strong> menjadi sekitar <strong>${formatRp(projectedNetWorth6M)}</strong> dalam 6 bulan ke depan.`,
+              `By maintaining your current monthly surplus, your Net Worth is projected to move from <strong>${formatRp(m.netWorth)}</strong> to approximately <strong>${formatRp(projectedNetWorth6M)}</strong> over the next 6 months.`
+            )}</p>
           </div>
           <div class="print-card bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
             <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">4. Analisis Preskriptif</span>
             <h3 class="font-bold text-navy-900 dark:text-white text-sm">Rekomendasi Langkah Nyata</h3>
-            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${m.debtServiceRatio > 30 ? 'Prioritaskan pelunasan cicilan berbunga tinggi agar rasio hutang turun di bawah 30%.' : 'Pertahankan rasio cicilan yang sehat.'} ${m.investRate < 20 ? 'Naikkan porsi investasi rutin ke minimal 20% dari pemasukan melalui auto-debit.' : 'Pertahankan disiplin alokasi investasi ≥20% dan lanjutkan pengisian Sinking Fund.'}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${t(
+              `${m.debtServiceRatio > 30 ? 'Prioritaskan pelunasan cicilan berbunga tinggi agar rasio hutang turun di bawah 30%.' : 'Pertahankan rasio cicilan yang sehat.'} ${m.investRate < 20 ? 'Naikkan porsi investasi rutin ke minimal 20% dari pemasukan melalui auto-debit.' : 'Pertahankan disiplin alokasi investasi ≥20% dan lanjutkan pengisian Sinking Fund.'}`,
+              `${m.debtServiceRatio > 30 ? 'Prioritize paying down high-interest installments to bring your debt ratio below 30%.' : 'Maintain a healthy debt-to-income ratio.'} ${m.investRate < 20 ? 'Increase regular investments to at least 20% of income via auto-debit.' : 'Keep up your ≥20% investment allocation discipline and continue funding your Sinking Fund.'}`
+            )}</p>
           </div>
         </div>
 

@@ -449,7 +449,16 @@
     }
 
     function translateDOM(root) {
-      if (!root || state.lang !== 'en') return;
+      if (!root) return;
+      if (state.lang !== 'en') {
+        root.querySelectorAll('[data-orig-title], [data-orig-aria-label]').forEach(el => {
+          const ot = el.getAttribute('data-orig-title');
+          if (ot) el.setAttribute('title', ot);
+          const oa = el.getAttribute('data-orig-aria-label');
+          if (oa) el.setAttribute('aria-label', oa);
+        });
+        return;
+      }
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
       let node;
       while ((node = walker.nextNode())) {
@@ -465,7 +474,10 @@
       root.querySelectorAll('[title], [aria-label]').forEach(el => {
         ['title', 'aria-label'].forEach(attr => {
           const val = el.getAttribute(attr);
-          if (val && EN_EXACT[val]) el.setAttribute(attr, EN_EXACT[val]);
+          if (val && EN_EXACT[val]) {
+            if (!el.getAttribute('data-orig-' + attr)) el.setAttribute('data-orig-' + attr, val);
+            el.setAttribute(attr, EN_EXACT[val]);
+          }
         });
       });
     }
