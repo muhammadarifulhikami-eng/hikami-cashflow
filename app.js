@@ -383,6 +383,9 @@
       'Pusat Laporan & 4-Level Analisis AI': 'Report Center & 4-Level AI Analysis',
       'Export data ke Excel (CSV) atau cetak Laporan PDF profesional': 'Export to Excel (.XLS/.CSV) or print professional PDF Report',
       'Cetak / Laporan PDF': 'Print / PDF Report', 'Laporan Laba/Rugi Bulanan & Rekap Pajak UMKM': 'Monthly Profit/Loss & SME Tax Summary',
+      'Estimasi PPh Final UMKM 0,5% (PP 55/2022) berdasarkan omzet bulan terpilih': 'Estimated 0.5% SME Final Tax (PP 55/2022) based on selected month revenue',
+      'Catatan Pajak (PP 55/2022):': 'Tax Note (PP 55/2022):',
+      'UMKM Orang Pribadi dengan total omzet bruto ≤ Rp500 juta/tahun bebas PPh Final 0,5%. Nilai di atas adalah simulasi tarif bila melebihi batas PTKP omzet.': 'Individual MSMEs with gross revenue ≤ Rp500M/year are exempt from 0.5% Final Tax. Above is a tariff simulation if exceeding the threshold.',
       '1. Analisis Deskriptif': '1. Descriptive Analysis', 'Apa yang Terjadi Saat Ini': 'What Is Happening Now',
       '2. Analisis Diagnostik': '2. Diagnostic Analysis', 'Mengapa Kondisi Ini Terjadi': 'Why This Is Happening',
       '3. Analisis Prediktif': '3. Predictive Analysis', 'Proyeksi 6 Bulan ke Depan': '6-Month Projection',
@@ -458,6 +461,12 @@
       root.querySelectorAll('input[placeholder]').forEach(inp => {
         const ph = inp.getAttribute('placeholder');
         if (ph && EN_EXACT[ph]) inp.setAttribute('placeholder', EN_EXACT[ph]);
+      });
+      root.querySelectorAll('[title], [aria-label]').forEach(el => {
+        ['title', 'aria-label'].forEach(attr => {
+          const val = el.getAttribute(attr);
+          if (val && EN_EXACT[val]) el.setAttribute(attr, EN_EXACT[val]);
+        });
       });
     }
 

@@ -1,4 +1,4 @@
-const CACHE = 'hikami-cashflow-v35';
+const CACHE = 'hikami-cashflow-v36';
 const ASSETS = [
   '/',
   '/index.html',
