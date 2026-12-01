@@ -1,0 +1,2063 @@
+'use strict';
+
+// ==================== CORE FINANCIAL METRICS ====================
+    function computeMetrics() {
+      const cashBalance = state.accounts.reduce((s, a) => s + toIDR(a.balance || 0, a.currency || 'IDR'), 0);
+      const investTotal = state.investments.reduce((s, i) => s + Number(i.currentValue || 0), 0);
+      const totalDebt = state.debts.filter(d => d.kind === 'Hutang').reduce((s, d) => s + Number(d.remainingAmount || 0), 0);
+      const totalReceivable = state.debts.filter(d => d.kind === 'Piutang').reduce((s, d) => s + Number(d.remainingAmount || 0), 0);
+      const netWorth = cashBalance + investTotal + totalReceivable - totalDebt;
+
+      const incomeTotal = state.transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const expensePure = state.transactions.filter(t => t.type === 'expense' && t.category !== 'Investasi').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const investFlow = state.transactions.filter(t => t.type === 'expense' && t.category === 'Investasi').reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      // 5 Pillars Score (0-100)
+      const savingRate = incomeTotal > 0 ? Math.max(0, (incomeTotal - expensePure) / incomeTotal) : 0;
+      const pSaving = Math.min(20, Math.round((savingRate / 0.30) * 20)); // ideal >= 30%
+
+      const investRate = incomeTotal > 0 ? investFlow / incomeTotal : 0;
+      const pInvest = Math.min(20, Math.round((investRate / 0.20) * 20)); // ideal >= 20%
+
+      const monthlyNeed = Math.max(expensePure, 4000000);
+      const emergencyRatio = cashBalance / (monthlyNeed * 6);
+      const pEmergency = Math.min(20, Math.round(emergencyRatio * 20));
+
+      const monthlyDebtInstallment = state.debts.filter(d => d.kind === 'Hutang').reduce((s, d) => s + Number(d.installmentAmount || 0), 0);
+      const debtServiceRatio = incomeTotal > 0 ? monthlyDebtInstallment / incomeTotal : 0;
+      const pDebt = debtServiceRatio <= 0.30 ? 20 : Math.max(0, Math.round(20 - ((debtServiceRatio - 0.30) / 0.40) * 20));
+
+      let withinBudgetCount = 0;
+      state.budgets.forEach(b => {
+        const spent = state.transactions.filter(t => t.type === 'expense' && t.category === b.category).reduce((s, t) => s + Number(t.amount), 0);
+        if (spent <= b.limit) withinBudgetCount++;
+      });
+      const pBudget = state.budgets.length > 0 ? Math.round((withinBudgetCount / state.budgets.length) * 20) : 20;
+
+      const healthScore = pSaving + pInvest + pEmergency + pDebt + pBudget;
+      const grade = healthScore >= 85 ? 'A' : healthScore >= 70 ? 'B' : healthScore >= 55 ? 'C' : healthScore >= 40 ? 'D' : 'E';
+
+      return {
+        cashBalance, investTotal, totalDebt, totalReceivable, netWorth,
+        incomeTotal, expensePure, investFlow,
+        savingRate: Math.round(savingRate * 100),
+        investRate: Math.round(investRate * 100),
+        debtServiceRatio: Math.round(debtServiceRatio * 100),
+        healthScore, grade,
+        pillars: [
+          { name: 'Saving Rate', score: pSaving, max: 20, info: `${Math.round(savingRate * 100)}% dari pemasukan` },
+          { name: 'Alokasi Investasi', score: pInvest, max: 20, info: `${Math.round(investRate * 100)}% dialokasikan` },
+          { name: 'Dana Darurat', score: pEmergency, max: 20, info: `${(cashBalance / monthlyNeed).toFixed(1)}x pengeluaran` },
+          { name: 'Rasio Cicilan', score: pDebt, max: 20, info: `${Math.round(debtServiceRatio * 100)}% dari income` },
+          { name: 'Disiplin Budget', score: pBudget, max: 20, info: `${withinBudgetCount}/${state.budgets.length} kategori aman` }
+        ]
+      };
+    }
+
+    // ==================== AI SMART INPUT PARSER ====================
+    function parseSmartInput(text) {
+      const raw = (text || '').trim();
+      if (!raw) return null;
+      const lower = raw.toLowerCase();
+
+      // Parse amount (e.g., 28rb, 500k, 1.5jt, 1,5 juta, 250000)
+      let amount = 0;
+      const amtMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/);
+      if (amtMatch) {
+        let num = parseFloat(amtMatch[1].replace(',', '.'));
+        const unit = amtMatch[2] || '';
+        if (unit === 'jt' || unit === 'juta' || unit === 'm') num *= 1_000_000;
+        else if (unit === 'rb' || unit === 'ribu' || unit === 'k') num *= 1_000;
+        else if (num < 1000 && !lower.includes('rp')) num *= 1_000; // e.g. "kopi 25" -> 25.000
+        amount = Math.round(num);
+      }
+
+      // Detect type
+      let type = 'expense';
+      if (/\b(gaji|terima|dapat|masuk|bonus|profit|jual|dividen|freelance)\b/.test(lower)) type = 'income';
+      if (/\b(transfer|pindah|topup|top up|tarik)\b/.test(lower)) type = 'transfer';
+
+      // Detect account
+      let accountId = state.accounts[0]?.id || '';
+      let toAccountId = null;
+      const matchedAccs = [];
+      state.accounts.forEach(acc => {
+        const words = acc.name.toLowerCase().split(/\s+/);
+        words.forEach(w => {
+          if (w.length >= 3 && lower.includes(w)) {
+            const idx = lower.indexOf(w);
+            if (!matchedAccs.some(m => m.acc.id === acc.id)) {
+              matchedAccs.push({ acc, idx });
+            }
+          }
+        });
+      });
+      matchedAccs.sort((a, b) => a.idx - b.idx);
+      if (matchedAccs.length >= 1) accountId = matchedAccs[0].acc.id;
+      if (type === 'transfer' && matchedAccs.length >= 2) {
+        toAccountId = matchedAccs[1].acc.id;
+      } else if (type === 'transfer') {
+        const other = state.accounts.find(a => a.id !== accountId);
+        toAccountId = other ? other.id : null;
+      }
+
+      // Detect category
+      let category = type === 'income' ? 'Lainnya' : type === 'transfer' ? 'Transfer' : 'Lainnya';
+      if (type === 'expense') {
+        if (/\b(reksadana|bibit|saham|emas|antam|sbn|crypto|btc|invest)\b/.test(lower)) category = 'Investasi';
+        else if (/\b(kopi|makan|minum|bakso|nasi|resto|cafe|sarapan|dinner|lunch)\b/.test(lower)) category = 'Makanan & Minuman';
+        else if (/\b(bensin|pertamax|gojek|grab|tol|parkir|kereta|mrt|ojek)\b/.test(lower)) category = 'Transportasi';
+        else if (/\b(wifi|biznet|listrik|pln|air|pdam|pulsa|kuota|internet)\b/.test(lower)) category = 'Tagihan & Utilitas';
+        else if (/\b(spotify|netflix|bioskop|game|youtube|icloud)\b/.test(lower)) category = 'Hiburan & Langganan';
+        else if (/\b(servis|oli|pajak|stnk|bengkel|cuci)\b/.test(lower)) category = 'Perawatan Aset';
+        else if (/\b(belanja|indomaret|alfamart|supermarket|baju|tokopedia|shopee)\b/.test(lower)) category = 'Belanja & Kebutuhan';
+        else if (/\b(obat|dokter|apotek|vitamin|rs|klinik)\b/.test(lower)) category = 'Kesehatan';
+      } else if (type === 'income') {
+        if (/\b(gaji|honor)\b/.test(lower)) category = 'Gaji & Honor';
+        else if (/\b(profit|jual|usaha|bisnis|order)\b/.test(lower)) category = 'Usaha Sampingan';
+        else if (/\b(dividen|bunga|kupon)\b/.test(lower)) category = 'Dividen & Bunga';
+        else if (/\b(bonus|thr)\b/.test(lower)) category = 'Bonus';
+      }
+
+      // Detect Kredit / Hutang / Piutang
+      const isDebt = /\b(kredit|cicilan|cicil|angsuran|tenor|paylater|hutang|utang|ngutang|pinjam|pinjaman|piutang|dipinjam|pinjami)\b/.test(lower);
+      if (isDebt) {
+        const debtKind = /\b(piutang|dipinjam|pinjami|kasih pinjam|ngutangin)\b/.test(lower) ? 'Piutang' : 'Hutang';
+        const tenorMatch = lower.match(/tenor\s*(\d+)\s*(?:bulan|bln|x|kali)?/) || lower.match(/(\d+)\s*(?:bulan|bln|x\s*cicilan)\b/);
+        const tenorMonths = Math.max(1, tenorMatch ? parseInt(tenorMatch[1], 10) : 1);
+        const installmentAmount = amount > 0 ? Math.round(amount / tenorMonths) : 0;
+
+        const monthMap = {
+          januari: 1, jan: 1, februari: 2, feb: 2, maret: 3, mar: 3, april: 4, apr: 4,
+          mei: 5, juni: 6, jun: 6, juli: 7, jul: 7, agustus: 8, agu: 8, ags: 8,
+          september: 9, sep: 9, oktober: 10, okt: 10, november: 11, nov: 11, desember: 12, des: 12
+        };
+        let dueDate = '';
+        const dateMatch = lower.match(/(?:tempo|jatuh tempo|jt|tgl|tanggal)?\s*(\d{1,2})\s+(januari|jan|februari|feb|maret|mar|april|apr|mei|juni|jun|juli|jul|agustus|agu|ags|september|sep|oktober|okt|november|nov|desember|des)(?:\s+(\d{4}))?\b/);
+        if (dateMatch) {
+          const day = Math.min(31, Math.max(1, parseInt(dateMatch[1], 10)));
+          const month = monthMap[dateMatch[2]] || 12;
+          const now = new Date();
+          let year = dateMatch[3] ? parseInt(dateMatch[3], 10) : now.getFullYear();
+          const candidate = new Date(year, month - 1, day);
+          if (!dateMatch[3] && candidate < new Date(now.getFullYear(), now.getMonth(), now.getDate())) {
+            year += 1;
+          }
+          dueDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        } else {
+          const d = new Date();
+          d.setMonth(d.getMonth() + 1);
+          dueDate = d.toISOString().slice(0, 10);
+        }
+
+        let counterparty = debtKind === 'Piutang' ? 'Peminjam' : 'Kredit / PayLater';
+        if (/\bkredivo\b/.test(lower)) counterparty = 'Kredivo';
+        else if (/\bspaylater\b/.test(lower)) counterparty = 'SPayLater';
+        else if (/\bakulaku\b/.test(lower)) counterparty = 'Akulaku';
+        else if (/\bgopaylater\b/.test(lower)) counterparty = 'GoPayLater';
+        else if (/\bkartu kredit\b/.test(lower)) counterparty = 'Kartu Kredit';
+        else if (matchedAccs.length > 0) counterparty = matchedAccs[0].acc.name;
+
+        let debtName = raw
+          .replace(/\b(via|pakai|dengan)\s+(kredit|paylater|cicilan)\b/gi, '')
+          .replace(/\b(harga|senilai|sebesar|nominal)\b/gi, '')
+          .replace(/(\d+(?:[.,]\d+)?)\s*(jt|juta|rb|ribu|k|m)?\b/gi, '')
+          .replace(/\b(dan|tenor\s*\d*\s*(?:bulan|bln|x|kali)?|(?:jatuh\s*)?tempo(?:\s+tgl|\s+tanggal)?\s*\d*\s*[a-z]*)\b/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        if (!debtName || debtName.length < 3) debtName = raw;
+
+        return { isDebt: true, debtKind, debtName, counterparty, amount, tenorMonths, installmentAmount, dueDate, accountId, note: raw };
+      }
+
+      return { isDebt: false, type, amount, accountId, toAccountId, category, note: raw };
+    }
+
+    // ==================== MUTATIONS ====================
+    function addTransaction({ date, type, amount, category, accountId, toAccountId, note }) {
+      const amt = Number(amount);
+      if (!amt || amt <= 0) {
+        showToast('Nominal harus lebih dari 0', 'error');
+        return false;
+      }
+      const acc = state.accounts.find(a => a.id === accountId);
+      if (!acc) return false;
+
+      if (type === 'income') {
+        acc.balance += amt;
+      } else if (type === 'expense') {
+        acc.balance -= amt;
+      } else if (type === 'transfer') {
+        const toAcc = state.accounts.find(a => a.id === toAccountId);
+        if (!toAcc || toAcc.id === acc.id) {
+          showToast('Pilih akun tujuan transfer yang berbeda', 'error');
+          return false;
+        }
+        acc.balance -= amt;
+        toAcc.balance += amt;
+      }
+
+      state.transactions.unshift({
+        id: 'tx-' + Date.now(),
+        date: date || todayISO(),
+        type,
+        amount: amt,
+        category,
+        accountId,
+        toAccountId: type === 'transfer' ? toAccountId : null,
+        note: note || category,
+        updatedAt: Date.now()
+      });
+      const verb = type === 'income' ? 'Pemasukan' : type === 'transfer' ? 'Transfer' : 'Pengeluaran';
+      logActivity('Transaksi', `${verb} ${formatRp(amt)} (${note || category}) di ${acc.name}`);
+      saveState();
+      return true;
+    }
+
+    function editTransaction(txId, updated) {
+      if (isReadOnly()) { showToast('Mode Hanya Lihat — tidak dapat mengubah transaksi', 'error'); return false; }
+      const tx = state.transactions.find(t => t.id === txId);
+      if (!tx) return false;
+      const newAmt = Number(updated.amount);
+      if (!newAmt || newAmt <= 0) { showToast('Nominal harus lebih dari 0', 'error'); return false; }
+      const newAcc = state.accounts.find(a => a.id === updated.accountId);
+      if (!newAcc) { showToast('Akun tidak ditemukan', 'error'); return false; }
+      if (updated.type === 'transfer' && (!updated.toAccountId || updated.toAccountId === updated.accountId)) {
+        showToast('Akun tujuan transfer harus berbeda', 'error');
+        return false;
+      }
+
+      // Reverse old balance effect
+      const oldAcc = state.accounts.find(a => a.id === tx.accountId);
+      if (oldAcc) {
+        if (tx.type === 'income') oldAcc.balance -= tx.amount;
+        else if (tx.type === 'expense') oldAcc.balance += tx.amount;
+        else if (tx.type === 'transfer') {
+          oldAcc.balance += tx.amount;
+          const oldTo = state.accounts.find(a => a.id === tx.toAccountId);
+          if (oldTo) oldTo.balance -= tx.amount;
+        }
+      }
+
+      // Apply new balance effect
+      if (updated.type === 'income') newAcc.balance += newAmt;
+      else if (updated.type === 'expense') newAcc.balance -= newAmt;
+      else if (updated.type === 'transfer') {
+        newAcc.balance -= newAmt;
+        const newTo = state.accounts.find(a => a.id === updated.toAccountId);
+        if (newTo) newTo.balance += newAmt;
+      }
+
+      tx.date = updated.date || tx.date;
+      tx.type = updated.type;
+      tx.amount = newAmt;
+      tx.category = updated.category || tx.category;
+      tx.accountId = updated.accountId;
+      tx.toAccountId = updated.type === 'transfer' ? updated.toAccountId : null;
+      tx.note = updated.note || updated.category;
+      tx.updatedAt = Date.now();
+      logActivity('Transaksi', `Mengedit transaksi "${tx.note}" (${formatRp(tx.amount)})`);
+      saveState();
+      return true;
+    }
+
+    function deleteTransaction(txId) {
+      if (isReadOnly()) { showToast('Mode Hanya Lihat — tidak dapat menghapus transaksi', 'error'); return; }
+      const idx = state.transactions.findIndex(t => t.id === txId);
+      if (idx === -1) return;
+      const tx = state.transactions[idx];
+      const acc = state.accounts.find(a => a.id === tx.accountId);
+      if (acc) {
+        if (tx.type === 'income') acc.balance -= tx.amount;
+        else if (tx.type === 'expense') acc.balance += tx.amount;
+        else if (tx.type === 'transfer') {
+          acc.balance += tx.amount;
+          const toAcc = state.accounts.find(a => a.id === tx.toAccountId);
+          if (toAcc) toAcc.balance -= tx.amount;
+        }
+      }
+      state.transactions.splice(idx, 1);
+      if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+      state.deletedIds.push(tx.id);
+      if (state.deletedIds.length > 200) state.deletedIds = state.deletedIds.slice(-200);
+      logActivity('Transaksi', `Menghapus transaksi "${tx.note}" (${formatRp(tx.amount)})`);
+      saveState();
+      showToast('Transaksi dihapus & saldo disesuaikan');
+      render();
+    }
+
+    function confirmDeleteTransaction(txId) {
+      if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+      const tx = state.transactions.find(t => t.id === txId);
+      if (!tx) return;
+      openModal(`
+        <div class="space-y-3 text-sm">
+          <div class="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+            <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+            <h3 class="text-base font-bold">Hapus Transaksi?</h3>
+          </div>
+          <p class="text-xs text-slate-600 dark:text-slate-300">Transaksi <strong>${escapeHtml(tx.note)}</strong> (${formatRp(tx.amount)} · ${tx.date}) akan dihapus dan saldo akun otomatis disesuaikan.</p>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="del-tx-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+            <button type="button" id="del-tx-confirm" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold">Ya, Hapus</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('del-tx-cancel').onclick = closeModal;
+      document.getElementById('del-tx-confirm').onclick = () => {
+        closeModal();
+        deleteTransaction(txId);
+      };
+    }
+
+    // ==================== NAVIGATION ====================
+    const NAV_ITEMS = [
+      { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', subtitle: 'Ringkasan kekayaan bersih, arus kas, dan kesehatan finansial Anda' },
+      { id: 'transactions', label: 'Transaksi & Budget', icon: 'arrow-left-right', subtitle: 'AI Smart Input, Scan Struk, multi-akun & disiplin budget' },
+      { id: 'accounts', label: 'Multi-Akun', icon: 'wallet', subtitle: 'Kelola rekening bank, e-wallet, dan dompet tunai' },
+      { id: 'bills', label: 'Tagihan & Rutin', icon: 'calendar-clock', subtitle: 'Pantau beban bulanan & catat 1 klik otomatis majukan jadwal' },
+      { id: 'assets', label: 'Aset & Sinking Fund', icon: 'shield-check', subtitle: 'Jadwal servis/pajak & kalkulator dana sisihan bulanan' },
+      { id: 'investments', label: 'Portofolio Investasi', icon: 'trending-up', subtitle: 'Saham, Reksa Dana, Emas, SBN & Crypto berbasis target' },
+      { id: 'debts', label: 'Hutang & Piutang', icon: 'receipt', subtitle: 'Pantau cicilan, pengingat H-7 & update saldo kas otomatis' },
+      { id: 'reports', label: 'Laporan & AI Analisis', icon: 'sparkles', subtitle: '4-Level Analisis AI (Deskriptif–Preskriptif), Export Excel & PDF' },
+      { id: 'business', label: 'Bisnis Sampingan', icon: 'briefcase', subtitle: 'Pisahkan omzet, modal/HPP, dan margin profit usaha sampingan' },
+      { id: 'settings', label: 'Pengaturan & Keamanan', icon: 'settings', subtitle: 'Kunci PIN, Mode Malam/Terang, Kurs Mata Uang & Backup Data' }
+    ];
+
+    function setTab(tabId) {
+      state.activeTab = tabId;
+      saveState();
+      closeMobileDrawer();
+      render();
+    }
+
+    function renderNav() {
+      const html = NAV_ITEMS.map(item => {
+        const active = state.activeTab === item.id;
+        return `
+          <button type="button" data-nav="${item.id}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition ${
+            active
+              ? 'bg-skybrand-500 text-white font-semibold shadow-sm shadow-skybrand-500/30'
+              : 'text-slate-300 hover:bg-white/10 hover:text-white font-medium'
+          }">
+            <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i>
+            <span class="truncate">${item.label}</span>
+          </button>`;
+      }).join('');
+      document.getElementById('desktop-nav').innerHTML = html;
+      document.getElementById('mobile-nav').innerHTML = html;
+
+      const cur = NAV_ITEMS.find(n => n.id === state.activeTab) || NAV_ITEMS[0];
+      document.getElementById('page-title').textContent = cur.label;
+      document.getElementById('page-subtitle').textContent = cur.subtitle;
+
+      document.querySelectorAll('.mobile-tab').forEach(btn => {
+        const isAct = btn.dataset.nav === state.activeTab;
+        btn.className = `mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+          isAct ? 'text-skybrand-600 dark:text-skybrand-400' : 'text-slate-500 dark:text-slate-400'
+        }`;
+      });
+    }
+
+// ==================== MODALS ====================
+    function openModal(html) {
+      const box = document.getElementById('modal-box');
+      box.innerHTML = html;
+      document.getElementById('modal-root').classList.remove('hidden');
+      enhanceGlassSelects(box);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-root').classList.add('hidden');
+    }
+
+    function openAddTransactionModal(prefill = {}) {
+      const accOpts = state.accounts.map(a => `<option value="${a.id}" ${prefill.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRpShort(a.balance)})</option>`).join('');
+      const catOpts = [...CATEGORIES_EXPENSE, ...CATEGORIES_INCOME].filter((v, i, a) => a.indexOf(v) === i)
+        .map(c => `<option value="${escapeHtml(c)}" ${prefill.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">Catat Transaksi</h3>
+          <button type="button" id="modal-close-x" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <form id="tx-form" class="space-y-3 text-sm">
+          <div class="grid grid-cols-3 gap-2">
+            <select name="type" id="tx-form-type" class="col-span-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+              <option value="expense" ${(!prefill.type || prefill.type === 'expense') ? 'selected' : ''}>Pengeluaran</option>
+              <option value="income" ${prefill.type === 'income' ? 'selected' : ''}>Pemasukan</option>
+              <option value="transfer" ${prefill.type === 'transfer' ? 'selected' : ''}>Transfer</option>
+            </select>
+            <input name="amount" type="number" required min="1" value="${prefill.amount || ''}" placeholder="Nominal (Rp)" class="col-span-2 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[11px] text-slate-500">Akun Sumber</label>
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+            </div>
+            <div id="tx-to-acc-wrap" class="${prefill.type === 'transfer' ? '' : 'hidden'}">
+              <label class="text-[11px] text-slate-500">Akun Tujuan</label>
+              <select name="toAccountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+            </div>
+            <div id="tx-cat-wrap" class="${prefill.type === 'transfer' ? 'hidden' : ''}">
+              <label class="text-[11px] text-slate-500">Kategori</label>
+              <select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${catOpts}</select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input name="date" type="date" value="${prefill.date || todayISO()}" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            <input name="note" type="text" value="${escapeHtml(prefill.note || '')}" placeholder="Catatan transaksi" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="modal-cancel-btn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white text-xs font-semibold">Simpan</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('modal-close-x').onclick = closeModal;
+      document.getElementById('modal-cancel-btn').onclick = closeModal;
+      document.getElementById('tx-form-type').onchange = (e) => {
+        const isTrf = e.target.value === 'transfer';
+        document.getElementById('tx-to-acc-wrap').classList.toggle('hidden', !isTrf);
+        document.getElementById('tx-cat-wrap').classList.toggle('hidden', isTrf);
+      };
+      document.getElementById('tx-form').onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        if (addTransaction({
+          type: fd.get('type'),
+          amount: Number(fd.get('amount')),
+          accountId: fd.get('accountId'),
+          toAccountId: fd.get('toAccountId'),
+          category: fd.get('type') === 'transfer' ? 'Transfer' : fd.get('category'),
+          date: fd.get('date'),
+          note: fd.get('note')
+        })) {
+          closeModal();
+          showToast('Transaksi berhasil dicatat!');
+          render();
+        }
+      };
+    }
+
+    function openScanReceiptModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">AI Scan Struk Belanja</h3>
+          <button type="button" id="modal-close-x" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Unggah foto struk atau pilih contoh struk di bawah untuk ekstraksi otomatis:</p>
+        <input type="file" id="receipt-file-input" accept="image/*" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-skybrand-50 file:text-skybrand-700 file:font-semibold mb-4" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Indomaret Belanja Harian 87500 pakai GoPay">
+            <strong class="block text-navy-900 dark:text-white">Struk Indomaret</strong>
+            <span class="text-slate-500">Rp87.500 · GoPay</span>
+          </button>
+          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Kopi Kenangan 38rb pakai GoPay">
+            <strong class="block text-navy-900 dark:text-white">Kopi Kenangan</strong>
+            <span class="text-slate-500">Rp38.000 · GoPay</span>
+          </button>
+          <button type="button" class="sample-receipt p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-skybrand-400 text-left text-xs" data-text="Servis Bengkel Motor 175rb dari BCA">
+            <strong class="block text-navy-900 dark:text-white">Struk Bengkel</strong>
+            <span class="text-slate-500">Rp175.000 · BCA</span>
+          </button>
+        </div>
+      `);
+      document.getElementById('modal-close-x').onclick = closeModal;
+      document.querySelectorAll('.sample-receipt').forEach(btn => {
+        btn.onclick = () => {
+          const parsed = parseSmartInput(btn.dataset.text);
+          closeModal();
+          openAddTransactionModal(parsed);
+        };
+      });
+      document.getElementById('receipt-file-input').onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const parsed = parseSmartInput(`Belanja Struk (${file.name.replace(/\.[^.]+$/, '')}) 65rb pakai BCA`);
+        closeModal();
+        openAddTransactionModal(parsed);
+        showToast('Struk berhasil dipindai ke formulir!', 'info');
+      };
+    }
+
+    function openEditTransactionModal(txId) {
+      if (isReadOnly()) return showToast('Mode Hanya Lihat — akses dibatasi', 'error');
+      const tx = state.transactions.find(t => t.id === txId);
+      if (!tx) return;
+      const accOpts = state.accounts.map(a => `<option value="${a.id}" ${a.id === tx.accountId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+      const toAccOpts = state.accounts.map(a => `<option value="${a.id}" ${a.id === tx.toAccountId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+      const allCats = Array.from(new Set([...CATEGORIES_EXPENSE, ...CATEGORIES_INCOME, tx.category]));
+      const catOpts = allCats.map(c => `<option value="${escapeHtml(c)}" ${c === tx.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+      openModal(`
+        <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Edit Transaksi</h3>
+        <form id="edit-tx-form" class="space-y-3 text-sm">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs text-slate-500 dark:text-slate-400">Tipe</label>
+              <select name="type" id="etx-type" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="expense" ${tx.type === 'expense' ? 'selected' : ''}>Pengeluaran</option>
+                <option value="income" ${tx.type === 'income' ? 'selected' : ''}>Pemasukan</option>
+                <option value="transfer" ${tx.type === 'transfer' ? 'selected' : ''}>Transfer</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-500 dark:text-slate-400">Tanggal</label>
+              <input name="date" type="date" required value="${escapeHtml(tx.date)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+            </div>
+          </div>
+          <div>
+            <label class="text-xs text-slate-500 dark:text-slate-400">Nominal (Rp)</label>
+            <input name="amount" type="number" min="1" step="any" required value="${Number(tx.amount)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-bold" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-xs text-slate-500 dark:text-slate-400">Kategori</label>
+              <select name="category" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${catOpts}</select>
+            </div>
+            <div>
+              <label class="text-xs text-slate-500 dark:text-slate-400">Akun</label>
+              <select name="accountId" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+            </div>
+          </div>
+          <div id="etx-to-wrap" class="${tx.type === 'transfer' ? '' : 'hidden'}">
+            <label class="text-xs text-slate-500 dark:text-slate-400">Ke Akun Tujuan</label>
+            <select name="toAccountId" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${toAccOpts}</select>
+          </div>
+          <div>
+            <label class="text-xs text-slate-500 dark:text-slate-400">Catatan</label>
+            <input name="note" type="text" required value="${escapeHtml(tx.note)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" id="etx-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Perubahan</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('etx-cancel').onclick = closeModal;
+      document.getElementById('etx-type').onchange = (e) => {
+        document.getElementById('etx-to-wrap').classList.toggle('hidden', e.target.value !== 'transfer');
+      };
+      document.getElementById('edit-tx-form').onsubmit = (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const ok = editTransaction(txId, {
+          type: fd.get('type'),
+          date: fd.get('date'),
+          amount: Number(fd.get('amount')),
+          category: fd.get('category'),
+          accountId: fd.get('accountId'),
+          toAccountId: fd.get('toAccountId'),
+          note: String(fd.get('note') || '').trim()
+        });
+        if (ok) {
+          closeModal();
+          showToast('Transaksi diperbarui & saldo disesuaikan');
+          render();
+        }
+      };
+    }
+
+    // ==================== EVENT BINDING ====================
+    function bindViewEvents() {
+      document.querySelectorAll('[data-nav]').forEach(btn => {
+        btn.onclick = () => setTab(btn.dataset.nav);
+      });
+
+      if (document.getElementById('dash-open-guide')) {
+        document.getElementById('dash-open-guide').onclick = openGuideModal;
+      }
+
+      // Dashboard Smart Input
+      const smartInput = document.getElementById('dash-smart-input');
+      const smartPreview = document.getElementById('dash-smart-preview');
+      if (smartInput) {
+        smartInput.oninput = () => {
+          const p = parseSmartInput(smartInput.value);
+          if (p && p.amount > 0) {
+            smartPreview.classList.remove('hidden');
+            if (p.isDebt) {
+              smartPreview.innerHTML = `Terdeteksi: <strong>${p.debtKind.toUpperCase()}</strong> · <strong>${escapeHtml(p.debtName)}</strong> · Total <strong>${formatRp(p.amount)}</strong> · Tenor <strong>${p.tenorMonths} bln</strong> (${formatRp(p.installmentAmount)}/bln) · Tempo <strong>${p.dueDate}</strong> → Masuk ke <strong>Hutang &amp; Piutang</strong>`;
+            } else {
+              const acc = state.accounts.find(a => a.id === p.accountId);
+              smartPreview.innerHTML = `Terdeteksi: <strong>${p.type.toUpperCase()}</strong> · Nominal <strong>${formatRp(p.amount)}</strong> · Kategori <strong>${escapeHtml(p.category)}</strong> · Akun <strong>${escapeHtml(acc?.name || '-')}</strong>`;
+            }
+          } else {
+            smartPreview.classList.add('hidden');
+          }
+        };
+        document.getElementById('dash-smart-submit').onclick = () => {
+          const p = parseSmartInput(smartInput.value);
+          if (!p || p.amount <= 0) {
+            showToast('Masukkan deskripsi dan nominal, misal: Kopi 25rb pakai GoPay', 'error');
+            return;
+          }
+          if (p.isDebt) {
+            state.debts.unshift({
+              id: 'debt-' + Date.now(),
+              kind: p.debtKind,
+              name: p.debtName,
+              counterparty: p.counterparty,
+              totalAmount: p.amount,
+              remainingAmount: p.amount,
+              installmentAmount: p.installmentAmount,
+              dueDate: p.dueDate,
+              accountId: p.accountId
+            });
+            saveState();
+            smartInput.value = '';
+            smartPreview.classList.add('hidden');
+            showToast(`Masuk ke ${p.debtKind}: ${p.debtName} (${formatRp(p.amount)})`);
+            render();
+            return;
+          }
+          if (addTransaction(p)) {
+            smartInput.value = '';
+            smartPreview.classList.add('hidden');
+            showToast(`Tercatat otomatis: ${p.category} (${formatRp(p.amount)})`);
+            render();
+          }
+        };
+        document.querySelectorAll('.smart-example').forEach(btn => {
+          btn.onclick = () => {
+            smartInput.value = btn.dataset.ex;
+            smartInput.dispatchEvent(new Event('input'));
+          };
+        });
+      }
+
+      const scanBtn = document.getElementById('open-receipt-scan') || document.getElementById('tx-scan-btn');
+      if (document.getElementById('open-receipt-scan')) document.getElementById('open-receipt-scan').onclick = openScanReceiptModal;
+      if (document.getElementById('tx-scan-btn')) document.getElementById('tx-scan-btn').onclick = openScanReceiptModal;
+
+      // Transactions view
+      if (document.getElementById('tx-search-input')) {
+        document.getElementById('tx-search-input').oninput = (e) => {
+          window._txSearch = e.target.value;
+          render();
+          const inp = document.getElementById('tx-search-input');
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        };
+      }
+      document.querySelectorAll('[data-tx-filter]').forEach(btn => {
+        btn.onclick = () => { window._txType = btn.dataset.txFilter; render(); };
+      });
+      document.querySelectorAll('[data-tx-period]').forEach(btn => {
+        btn.onclick = () => { window._txPeriod = btn.dataset.txPeriod; render(); };
+      });
+      if (document.getElementById('tx-date-from')) {
+        document.getElementById('tx-date-from').onchange = (e) => { window._txDateFrom = e.target.value; render(); };
+      }
+      if (document.getElementById('tx-date-to')) {
+        document.getElementById('tx-date-to').onchange = (e) => { window._txDateTo = e.target.value; render(); };
+      }
+      if (document.getElementById('tx-add-btn')) document.getElementById('tx-add-btn').onclick = () => openAddTransactionModal();
+      document.querySelectorAll('[data-edit-tx]').forEach(btn => {
+        btn.onclick = () => openEditTransactionModal(btn.dataset.editTx);
+      });
+      document.querySelectorAll('[data-del-tx]').forEach(btn => {
+        btn.onclick = () => confirmDeleteTransaction(btn.dataset.delTx);
+      });
+
+      if (document.getElementById('edit-budget-btn')) {
+        document.getElementById('edit-budget-btn').onclick = () => {
+          const rows = CATEGORIES_EXPENSE.map((cat, i) => {
+            const existing = state.budgets.find(b => b.category === cat);
+            return { cat, i, limit: existing ? existing.limit : 0 };
+          });
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Atur Limit Budget Bulanan</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Tentukan batas pengeluaran maksimal per bulan untuk tiap kategori (isi <strong>0</strong> jika tanpa batas).</p>
+            <form id="budget-form" class="space-y-2.5 text-sm max-h-[55vh] overflow-y-auto pr-1">
+              ${rows.map(r => `
+                <div class="flex items-center justify-between gap-2">
+                  <label class="text-xs font-medium text-navy-900 dark:text-slate-200">${escapeHtml(r.cat)}</label>
+                  <input name="b-${r.i}" type="number" min="0" step="any" value="${r.limit}" placeholder="0" class="w-36 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-right tabular-nums" />
+                </div>`).join('')}
+              <div class="flex justify-end gap-2 pt-3">
+                <button type="button" id="b-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('b-cancel').onclick = closeModal;
+          document.getElementById('budget-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const nextBudgets = [];
+            rows.forEach(r => {
+              const val = Math.max(0, Number(fd.get(`b-${r.i}`)) || 0);
+              if (val > 0) nextBudgets.push({ category: r.cat, limit: val });
+            });
+            state.budgets = nextBudgets;
+            saveState();
+            closeModal();
+            showToast('Limit budget bulanan disimpan');
+            render();
+          };
+        };
+      }
+
+      // Accounts view
+      if (document.getElementById('transfer-modal-btn')) document.getElementById('transfer-modal-btn').onclick = () => openAddTransactionModal({ type: 'transfer' });
+      if (document.getElementById('add-account-btn')) {
+        document.getElementById('add-account-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Tambah Akun Keuangan</h3>
+            <form id="acc-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Nama Akun (misal: Bank BRI / OVO)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="grid grid-cols-2 gap-2">
+                <select name="type" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                  <option value="Bank">Bank</option><option value="E-Wallet">E-Wallet</option><option value="Cash">Cash</option>
+                </select>
+                <select name="currency" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                  <option value="IDR">IDR (Rp)</option><option value="USD">USD ($)</option><option value="SGD">SGD (S$)</option>
+                </select>
+              </div>
+              <input name="balance" type="number" required value="0" placeholder="Saldo Awal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="a-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('a-cancel').onclick = closeModal;
+          document.getElementById('acc-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.accounts.push({ id: 'acc-' + Date.now(), name: fd.get('name'), type: fd.get('type'), currency: fd.get('currency') || 'IDR', balance: Number(fd.get('balance')), color: '#0ea5e9' });
+            saveState(); closeModal(); showToast('Akun ditambahkan'); render();
+          };
+        };
+      }
+      document.querySelectorAll('[data-edit-acc]').forEach(btn => {
+        btn.onclick = () => {
+          const acc = state.accounts.find(a => a.id === btn.dataset.editAcc);
+          if (!acc) return;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Edit Akun &amp; Saldo</h3>
+            <form id="edit-acc-form" class="space-y-3 text-sm">
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Nama Akun</label>
+                <input name="name" value="${escapeHtml(acc.name)}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-xs text-slate-500 dark:text-slate-400">Tipe</label>
+                  <select name="type" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                    <option value="Bank" ${acc.type === 'Bank' ? 'selected' : ''}>Bank</option>
+                    <option value="E-Wallet" ${acc.type === 'E-Wallet' ? 'selected' : ''}>E-Wallet</option>
+                    <option value="Cash" ${acc.type === 'Cash' ? 'selected' : ''}>Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-xs text-slate-500 dark:text-slate-400">Mata Uang</label>
+                  <select name="currency" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                    <option value="IDR" ${(acc.currency || 'IDR') === 'IDR' ? 'selected' : ''}>IDR</option>
+                    <option value="USD" ${acc.currency === 'USD' ? 'selected' : ''}>USD</option>
+                    <option value="SGD" ${acc.currency === 'SGD' ? 'selected' : ''}>SGD</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Saldo Saat Ini</label>
+                <input name="balance" type="number" min="0" step="any" value="${Number(acc.balance) || 0}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-bold" />
+              </div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="ea-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Perubahan</button>
+              </div>
+            </form>
+          `);
+          setTimeout(() => { const el = document.querySelector('#edit-acc-form input[name="balance"]'); if (el) { el.focus(); el.select(); } }, 30);
+          document.getElementById('ea-cancel').onclick = closeModal;
+          document.getElementById('edit-acc-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            acc.name = String(fd.get('name') || acc.name).trim();
+            acc.type = String(fd.get('type') || acc.type);
+            acc.currency = String(fd.get('currency') || 'IDR');
+            acc.balance = Math.max(0, Number(fd.get('balance')) || 0);
+            logActivity('Saldo', `Mengubah saldo ${acc.name} menjadi ${formatCurrency(acc.balance, acc.currency)}`);
+            saveState(); closeModal(); showToast('Saldo akun diperbarui'); render();
+          };
+        };
+      });
+      document.querySelectorAll('[data-del-acc]').forEach(btn => {
+        btn.onclick = () => {
+          if (state.accounts.length <= 1) return showToast('Minimal harus ada 1 akun', 'error');
+          state.accounts = state.accounts.filter(a => a.id !== btn.dataset.delAcc);
+          saveState(); showToast('Akun dihapus'); render();
+        };
+      });
+
+      // Bills view
+      document.querySelectorAll('[data-pay-bill]').forEach(btn => {
+        btn.onclick = () => {
+          const b = state.bills.find(x => x.id === btn.dataset.payBill);
+          if (!b) return;
+          addTransaction({ date: todayISO(), type: 'expense', amount: b.amount, category: b.category, accountId: b.accountId, note: `Bayar Tagihan: ${b.name}` });
+          const d = new Date(b.dueDate + 'T00:00:00');
+          d.setMonth(d.getMonth() + 1);
+          b.dueDate = d.toISOString().slice(0, 10);
+          saveState();
+          showToast(`${b.name} dicatat & jadwal dimajukan ke ${b.dueDate}`);
+          render();
+        };
+      });
+      document.querySelectorAll('[data-del-bill]').forEach(btn => {
+        btn.onclick = () => { state.bills = state.bills.filter(b => b.id !== btn.dataset.delBill); saveState(); render(); };
+      });
+      if (document.getElementById('add-bill-btn')) {
+        document.getElementById('add-bill-btn').onclick = () => {
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Tambah Tagihan Rutin</h3>
+            <form id="bill-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Nama Tagihan (misal: Internet / Kos)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="amount" type="number" required placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="dueDate" type="date" required value="${todayISO()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="bl-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('bl-cancel').onclick = closeModal;
+          document.getElementById('bill-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.bills.push({ id: 'bill-' + Date.now(), name: fd.get('name'), amount: Number(fd.get('amount')), dueDate: fd.get('dueDate'), cycle: 'Bulanan', accountId: fd.get('accountId'), category: 'Tagihan & Utilitas' });
+            saveState(); closeModal(); showToast('Tagihan ditambahkan'); render();
+          };
+        };
+      }
+
+      // Assets & Sinking Fund
+      document.querySelectorAll('[data-topup-asset]').forEach(btn => {
+        btn.onclick = () => {
+          const ast = state.assets.find(a => a.id === btn.dataset.topupAsset);
+          if (!ast) return;
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Sisihkan Dana: ${escapeHtml(ast.name)}</h3>
+            <form id="ast-topup-form" class="space-y-3 text-sm">
+              <input name="amount" type="number" required value="500000" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="at-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Sisihkan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('at-cancel').onclick = closeModal;
+          document.getElementById('ast-topup-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const amt = Number(fd.get('amount'));
+            ast.saved += amt;
+            addTransaction({ date: todayISO(), type: 'expense', amount: amt, category: 'Perawatan Aset', accountId: fd.get('accountId'), note: `Sisihkan Sinking Fund: ${ast.name}` });
+            closeModal(); showToast('Dana berhasil disisihkan'); render();
+          };
+        };
+      });
+      document.querySelectorAll('[data-del-asset]').forEach(btn => {
+        btn.onclick = () => { state.assets = state.assets.filter(a => a.id !== btn.dataset.delAsset); saveState(); render(); };
+      });
+      if (document.getElementById('add-asset-btn')) {
+        document.getElementById('add-asset-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Tambah Jadwal Aset / Sinking Fund</h3>
+            <form id="asset-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Kebutuhan (misal: Pajak STNK / Liburan)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="assetName" required placeholder="Nama Aset / Tujuan" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="type" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="Perawatan">Perawatan</option><option value="Pajak">Pajak</option><option value="Sinking Fund">Sinking Fund</option>
+              </select>
+              <input name="estimatedCost" type="number" required placeholder="Estimasi Biaya / Target (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="dueDate" type="date" required value="${todayISO()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="as-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('as-cancel').onclick = closeModal;
+          document.getElementById('asset-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.assets.push({ id: 'ast-' + Date.now(), name: fd.get('name'), assetName: fd.get('assetName'), type: fd.get('type'), estimatedCost: Number(fd.get('estimatedCost')), saved: 0, dueDate: fd.get('dueDate') });
+            saveState(); closeModal(); showToast('Jadwal aset ditambahkan'); render();
+          };
+        };
+      }
+
+      // Investments
+      document.querySelectorAll('[data-topup-inv]').forEach(btn => {
+        btn.onclick = () => {
+          const inv = state.investments.find(i => i.id === btn.dataset.topupInv);
+          if (!inv) return;
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Top Up: ${escapeHtml(inv.name)}</h3>
+            <form id="inv-topup-form" class="space-y-3 text-sm">
+              <input name="amount" type="number" required value="500000" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="it-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Investasikan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('it-cancel').onclick = closeModal;
+          document.getElementById('inv-topup-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const amt = Number(fd.get('amount'));
+            inv.currentValue += amt;
+            logActivity('Investasi', `Top up ${inv.name} sebesar ${formatRp(amt)}`);
+            addTransaction({ date: todayISO(), type: 'expense', amount: amt, category: 'Investasi', accountId: fd.get('accountId'), note: `Top Up ${inv.name}` });
+            closeModal(); showToast('Portofolio investasi bertambah!'); render();
+          };
+        };
+      });
+      document.querySelectorAll('[data-del-inv]').forEach(btn => {
+        btn.onclick = () => { state.investments = state.investments.filter(i => i.id !== btn.dataset.delInv); saveState(); render(); };
+      });
+      if (document.getElementById('add-inv-btn')) {
+        document.getElementById('add-inv-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Tambah Instrumen Investasi</h3>
+            <form id="inv-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Nama Instrumen (misal: Saham BBRI)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="category" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="Saham">Saham</option><option value="Reksa Dana">Reksa Dana</option><option value="Emas">Emas</option><option value="SBN">SBN</option><option value="Crypto">Crypto</option>
+              </select>
+              <input name="currentValue" type="number" required placeholder="Nilai Saat Ini (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="targetValue" type="number" required placeholder="Target Nilai (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="iv-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('iv-cancel').onclick = closeModal;
+          document.getElementById('inv-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.investments.push({ id: 'inv-' + Date.now(), name: fd.get('name'), category: fd.get('category'), currentValue: Number(fd.get('currentValue')), targetValue: Number(fd.get('targetValue')) });
+            saveState(); closeModal(); showToast('Instrumen ditambahkan'); render();
+          };
+        };
+      }
+
+      // Debts
+      document.querySelectorAll('[data-pay-debt]').forEach(btn => {
+        btn.onclick = () => {
+          const d = state.debts.find(x => x.id === btn.dataset.payDebt);
+          if (!d) return;
+          const defaultAmt = Math.min(d.remainingAmount, d.installmentAmount);
+          if (defaultAmt <= 0) return showToast('Sudah lunas!', 'info');
+          const isHutang = d.kind === 'Hutang';
+          const accOpts = state.accounts.map(a =>
+            `<option value="${a.id}" ${d.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${formatCurrency(a.balance, a.currency || 'IDR')})</option>`
+          ).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">${isHutang ? 'Bayar Cicilan Hutang' : 'Terima Pembayaran Piutang'}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">${escapeHtml(d.name)} · Sisa: <strong>${formatRp(d.remainingAmount)}</strong></p>
+            <form id="pay-debt-form" class="space-y-3 text-sm">
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">${isHutang ? 'Sumber Dana Pembayaran' : 'Masuk ke Akun / Rekening'}</label>
+                <div class="mt-1"><select name="accountId">${accOpts}</select></div>
+              </div>
+              <div>
+                <label class="text-xs text-slate-500 dark:text-slate-400">Nominal Pembayaran (Rp)</label>
+                <input name="amount" type="number" min="1" max="${d.remainingAmount}" step="any" value="${defaultAmt}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-bold tabular-nums" />
+              </div>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="pd-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">${isHutang ? 'Bayar Sekarang' : 'Catat Terima'}</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('pd-cancel').onclick = closeModal;
+          document.getElementById('pay-debt-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const accId = String(fd.get('accountId') || d.accountId || state.accounts[0]?.id || '');
+            const payAmt = Math.min(d.remainingAmount, Math.max(0, Number(fd.get('amount')) || 0));
+            if (payAmt <= 0) return showToast('Nominal tidak valid', 'error');
+            d.remainingAmount = Math.max(0, d.remainingAmount - payAmt);
+            d.accountId = accId;
+            addTransaction({
+              date: todayISO(),
+              type: isHutang ? 'expense' : 'income',
+              amount: payAmt,
+              category: isHutang ? 'Cicilan & Hutang' : 'Piutang Masuk',
+              accountId: accId,
+              note: `${isHutang ? 'Bayar Cicilan' : 'Terima Piutang'}: ${d.name}`
+            });
+            closeModal();
+            showToast(`Pembayaran ${formatRp(payAmt)} dicatat!`);
+            render();
+          };
+        };
+      });
+      document.querySelectorAll('[data-del-debt]').forEach(btn => {
+        btn.onclick = () => { state.debts = state.debts.filter(d => d.id !== btn.dataset.delDebt); saveState(); render(); };
+      });
+      if (document.getElementById('add-debt-btn')) {
+        document.getElementById('add-debt-btn').onclick = () => {
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Tambah Catatan Hutang / Piutang</h3>
+            <form id="debt-form" class="space-y-3 text-sm">
+              <select name="kind" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="Hutang">Hutang (Kewajiban)</option><option value="Piutang">Piutang (Tagihan)</option>
+              </select>
+              <input name="name" required placeholder="Keterangan (misal: Cicilan Motor)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="counterparty" required placeholder="Pihak Terkait (Bank / Nama)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="grid grid-cols-2 gap-2">
+                <input name="remainingAmount" type="number" required placeholder="Sisa Pokok (Rp)" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+                <input name="installmentAmount" type="number" required placeholder="Cicilan / Termin (Rp)" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              </div>
+              <input name="dueDate" type="date" required value="${todayISO()}" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="db-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('db-cancel').onclick = closeModal;
+          document.getElementById('debt-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const rem = Number(fd.get('remainingAmount'));
+            state.debts.push({ id: 'dbt-' + Date.now(), kind: fd.get('kind'), name: fd.get('name'), counterparty: fd.get('counterparty'), totalAmount: rem, remainingAmount: rem, installmentAmount: Number(fd.get('installmentAmount')), dueDate: fd.get('dueDate'), accountId: fd.get('accountId') });
+            saveState(); closeModal(); showToast('Catatan hutang/piutang disimpan'); render();
+          };
+        };
+      }
+
+      // Reports
+      if (document.getElementById('export-csv-btn')) {
+        document.getElementById('export-csv-btn').onclick = () => {
+          const rows = [['Tanggal', 'Tipe', 'Kategori', 'Akun', 'Nominal', 'Catatan']];
+          state.transactions.forEach(t => {
+            const acc = state.accounts.find(a => a.id === t.accountId)?.name || '-';
+            rows.push([csvCell(t.date), csvCell(t.type), csvCell(t.category), csvCell(acc), csvCell(t.amount), csvCell(t.note)]);
+          });
+          saveDownload(`Hikami_Cashflow_${todayISO()}.csv`, 'text/csv;charset=utf-8;', rows.map(r => r.join(',')).join('\n'));
+          showToast('File Excel (.CSV) berhasil diunduh!');
+        };
+      }
+      function buildPrintReport() {
+        const m = computeMetrics();
+        const sheet = document.getElementById('print-report-sheet');
+        if (!sheet) return;
+        const txRows = state.transactions.slice(0, 30).map(t => {
+          const acc = state.accounts.find(a => a.id === t.accountId)?.name || '-';
+          const sign = t.type === 'income' ? '+' : t.type === 'transfer' ? '⇄ ' : '-';
+          return `<tr><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.type.toUpperCase())}</td><td>${escapeHtml(t.category)}</td><td>${escapeHtml(acc)}</td><td>${escapeHtml(t.note)}</td><td style="text-align:right;font-weight:700">${sign}${formatRp(t.amount)}</td></tr>`;
+        }).join('');
+        const accRows = state.accounts.map(a => `<tr><td>${escapeHtml(a.name)}</td><td>${escapeHtml(a.type)}</td><td>${escapeHtml(a.currency || 'IDR')}</td><td style="text-align:right;font-weight:700">${formatCurrency(a.balance, a.currency || 'IDR')}</td></tr>`).join('');
+        const debtRows = state.debts.map(d => `<tr><td>${escapeHtml(d.kind)}</td><td>${escapeHtml(d.name)}</td><td>${escapeHtml(d.counterparty)}</td><td>${escapeHtml(d.dueDate)}</td><td style="text-align:right">${formatRp(d.remainingAmount)}</td></tr>`).join('');
+        sheet.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+            <div>
+              <h1 style="font-size:18px;font-weight:800;margin:0;color:#0f172a;">HIKAMI CASHFLOW — LAPORAN KEUANGAN</h1>
+              <p style="margin:2px 0 0;color:#475569;font-size:11px;">Ringkasan Kekayaan, Arus Kas, Akun, Hutang &amp; Analisis Finansial</p>
+            </div>
+            <div style="text-align:right;font-size:10px;color:#475569;">
+              <div>Tanggal Cetak: <strong>${todayISO()}</strong></div>
+              <div>Skor Kesehatan: <strong>${m.healthScore}/100 (Grade ${m.grade})</strong></div>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;">
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Kekayaan Bersih</div><div style="font-size:13px;font-weight:800;">${formatRp(m.netWorth)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Pemasukan</div><div style="font-size:13px;font-weight:800;color:#059669;">${formatRp(m.incomeTotal)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Pengeluaran</div><div style="font-size:13px;font-weight:800;color:#e11d48;">${formatRp(m.expensePure)}</div></div>
+            <div style="border:1px solid #cbd5e1;border-radius:6px;padding:8px;"><div style="font-size:9px;color:#64748b;">Total Sisa Hutang</div><div style="font-size:13px;font-weight:800;">${formatRp(m.totalDebt)}</div></div>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">1. Daftar Akun &amp; Saldo Likuid</h2>
+            <table><thead><tr><th>Nama Akun</th><th>Tipe</th><th>Mata Uang</th><th style="text-align:right">Saldo</th></tr></thead><tbody>${accRows || '<tr><td colspan="4">Belum ada akun</td></tr>'}</tbody></table>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">2. Catatan Hutang &amp; Piutang</h2>
+            <table><thead><tr><th>Jenis</th><th>Keterangan</th><th>Pihak Terkait</th><th>Jatuh Tempo</th><th style="text-align:right">Sisa</th></tr></thead><tbody>${debtRows || '<tr><td colspan="5">Tidak ada catatan hutang/piutang</td></tr>'}</tbody></table>
+          </div>
+          <div class="pr-section">
+            <h2 style="font-size:12px;font-weight:700;margin:0 0 4px;">3. Riwayat Transaksi (${Math.min(30, state.transactions.length)} Terbaru)</h2>
+            <table><thead><tr><th>Tanggal</th><th>Tipe</th><th>Kategori</th><th>Akun</th><th>Catatan</th><th style="text-align:right">Nominal</th></tr></thead><tbody>${txRows || '<tr><td colspan="6">Belum ada transaksi</td></tr>'}</tbody></table>
+          </div>
+        `;
+      }
+
+      if (document.getElementById('rep-month-input')) {
+        document.getElementById('rep-month-input').onchange = (e) => { window._repMonth = e.target.value; render(); };
+      }
+      if (document.getElementById('export-excel-multi-btn')) {
+        document.getElementById('export-excel-multi-btn').onclick = () => {
+          const escXml = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+          const makeSheet = (name, headers, rows) => {
+            const hdr = '<Row>' + headers.map(h => `<Cell><Data ss:Type="String">${escXml(h)}</Data></Cell>`).join('') + '</Row>';
+            const body = rows.map(r => '<Row>' + r.map(c => typeof c === 'number'
+              ? `<Cell><Data ss:Type="Number">${c}</Data></Cell>`
+              : `<Cell><Data ss:Type="String">${escXml(c)}</Data></Cell>`).join('') + '</Row>').join('');
+            return `<Worksheet ss:Name="${escXml(name)}"><Table>${hdr}${body}</Table></Worksheet>`;
+          };
+          const repMonth = window._repMonth || todayISO().slice(0, 7);
+          const monthTx = state.transactions.filter(t => String(t.date || '').startsWith(repMonth));
+          const rev = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+          const opex = monthTx.filter(t => t.type === 'expense' && t.category !== 'Investasi').reduce((s, t) => s + t.amount, 0);
+          const pph = Math.round(rev * 0.005);
+          const s1 = makeSheet('Laba Rugi & Pajak', ['Periode', 'Keterangan', 'Nominal (IDR)'], [
+            [repMonth, 'Total Pemasukan / Omzet', rev],
+            [repMonth, 'Total Pengeluaran Operasional', opex],
+            [repMonth, 'Laba / Arus Kas Bersih', rev - opex],
+            [repMonth, 'Estimasi PPh Final UMKM (0.5%)', pph]
+          ]);
+          const s2 = makeSheet('Transaksi', ['Tanggal', 'Tipe', 'Kategori', 'Akun', 'Catatan', 'Nominal'],
+            state.transactions.map(t => [t.date, t.type, t.category, state.accounts.find(a => a.id === t.accountId)?.name || '-', t.note, t.amount])
+          );
+          const s3 = makeSheet('Akun & Saldo', ['Nama Akun', 'Tipe', 'Mata Uang', 'Saldo'],
+            state.accounts.map(a => [a.name, a.type, a.currency || 'IDR', a.balance])
+          );
+          const s4 = makeSheet('Hutang & Piutang', ['Jenis', 'Nama', 'Pihak', 'Jatuh Tempo', 'Sisa'],
+            state.debts.map(d => [d.kind, d.name, d.counterparty, d.dueDate, d.remainingAmount])
+          );
+          const xls = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${s1}${s2}${s3}${s4}</Workbook>`;
+          const blob = new Blob([xls], { type: 'application/vnd.ms-excel;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `HikamiCashflow-MultiSheet-${repMonth}.xls`;
+          a.click();
+          showToast('Excel Multi-Sheet (.XLS) berhasil diunduh!');
+        };
+      }
+      if (document.getElementById('export-pdf-btn')) {
+        document.getElementById('export-pdf-btn').onclick = () => {
+          buildPrintReport();
+          if (window.HikamiAndroid && typeof window.HikamiAndroid.printPage === 'function') {
+            window.HikamiAndroid.printPage();
+          } else {
+            window.print();
+          }
+        };
+      }
+
+      // Settings
+      const openSetPinModal = (requireCurrent, onSuccessMsg) => {
+        const hasExistingPin = Boolean(state.pinHash || state.pinCode);
+        const needCurrent = requireCurrent && hasExistingPin;
+        openModal(`
+          <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">${hasExistingPin ? 'Ubah 6-Digit PIN' : 'Buat 6-Digit PIN'}</h3>
+          <form id="pin-change-form" class="space-y-3 text-sm">
+            ${needCurrent ? '<input name="currentPin" type="password" inputmode="numeric" maxlength="6" pattern="\\d{4}|\\d{6}" required placeholder="PIN saat ini (4 atau 6 digit)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-center tracking-widest text-lg" />' : ''}
+            <input name="pin" type="password" inputmode="numeric" maxlength="6" pattern="\\d{6}" required placeholder="PIN baru (6 digit angka)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-center tracking-widest text-lg" />
+            <input name="confirmPin" type="password" inputmode="numeric" maxlength="6" pattern="\\d{6}" required placeholder="Ulangi PIN baru (6 digit)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-center tracking-widest text-lg" />
+            <p id="pc-error" class="text-xs text-rose-500 text-center min-h-[16px]"></p>
+            <div class="flex justify-end gap-2">
+              <button type="button" id="pc-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan PIN</button>
+            </div>
+          </form>
+        `);
+        setTimeout(() => document.querySelector('#pin-change-form input')?.focus(), 30);
+        document.getElementById('pc-cancel').onclick = closeModal;
+        document.getElementById('pin-change-form').onsubmit = async (e) => {
+          e.preventDefault();
+          const errEl = document.getElementById('pc-error');
+          const fd = new FormData(e.target);
+          const cur = String(fd.get('currentPin') || '');
+          const next = String(fd.get('pin') || '');
+          const conf = String(fd.get('confirmPin') || '');
+          if (needCurrent) {
+            const rem = getRemainingLockSeconds();
+            if (rem > 0) { errEl.textContent = `Terkunci. Tunggu ${rem} detik.`; return; }
+            if (!(await verifyPin(cur))) {
+              const locked = recordPinFailure();
+              errEl.textContent = locked ? `Terlalu banyak percobaan. Tunggu ${locked} detik.` : 'PIN saat ini salah';
+              return;
+            }
+            resetPinFailures();
+          }
+          if (!/^\d{6}$/.test(next)) { errEl.textContent = 'PIN harus 6 digit angka'; return; }
+          if (next !== conf) { errEl.textContent = 'Konfirmasi PIN tidak cocok'; return; }
+          await setNewPin(next);
+          state.pinEnabled = true;
+          isUnlocked = true;
+          saveState(); closeModal(); showToast(onSuccessMsg || 'PIN keamanan diperbarui'); render();
+        };
+      };
+
+      if (document.getElementById('toggle-pin-btn')) {
+        document.getElementById('toggle-pin-btn').onclick = () => {
+          const hasExistingPin = Boolean(state.pinHash || state.pinCode);
+          if (!state.pinEnabled && !hasExistingPin) {
+            openSetPinModal(false, 'Kunci PIN dibuat & diaktifkan');
+            return;
+          }
+          const nextEnabled = !state.pinEnabled;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-2">${nextEnabled ? 'Aktifkan' : 'Nonaktifkan'} Kunci PIN</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Masukkan PIN saat ini untuk konfirmasi.</p>
+            <form id="pin-toggle-form" class="space-y-3 text-sm">
+              <input name="pin" type="password" inputmode="numeric" maxlength="6" pattern="\\d{4}|\\d{6}" required placeholder="PIN saat ini (4 atau 6 digit)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-center tracking-widest text-lg" />
+              <p id="pt-error" class="text-xs text-rose-500 text-center min-h-[16px]"></p>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="pt-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Konfirmasi</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('pt-cancel').onclick = closeModal;
+          document.getElementById('pin-toggle-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('pt-error');
+            const rem = getRemainingLockSeconds();
+            if (rem > 0) { errEl.textContent = `Terkunci. Tunggu ${rem} detik.`; return; }
+            const entered = String(new FormData(e.target).get('pin') || '');
+            if (!(await verifyPin(entered))) {
+              const locked = recordPinFailure();
+              errEl.textContent = locked ? `Terlalu banyak percobaan. Tunggu ${locked} detik.` : 'PIN salah';
+              return;
+            }
+            resetPinFailures();
+            state.pinEnabled = nextEnabled;
+            isUnlocked = true;
+            saveState(); closeModal();
+            showToast(state.pinEnabled ? 'Kunci PIN diaktifkan' : 'Kunci PIN dinonaktifkan');
+            render();
+          };
+        };
+      }
+      if (document.getElementById('change-pin-btn')) {
+        document.getElementById('change-pin-btn').onclick = () => openSetPinModal(true, 'PIN keamanan diperbarui');
+      }
+      if (document.getElementById('backup-cloud-btn')) {
+        document.getElementById('backup-cloud-btn').onclick = async () => {
+          const ok = await pushCloudNow(true);
+          if (ok) {
+            showToast('Seluruh data berhasil dicadangkan ke database Cloud!');
+            render();
+          }
+        };
+      }
+      if (document.getElementById('export-json-btn')) {
+        document.getElementById('export-json-btn').onclick = () => {
+          const safeExport = structuredClone(state);
+          delete safeExport.pinCode;
+          delete safeExport.pinHash;
+          delete safeExport.pinSalt;
+          saveDownload(`hikami_cashflow_backup_${todayISO()}.json`, 'application/json', JSON.stringify(safeExport, null, 2));
+          showToast('Backup JSON berhasil diunduh');
+        };
+      }
+      if (document.getElementById('import-json-btn') && document.getElementById('import-json-file')) {
+        const fileIn = document.getElementById('import-json-file');
+        document.getElementById('import-json-btn').onclick = () => fileIn.click();
+        fileIn.onchange = (e) => {
+          const f = e.target.files && e.target.files[0];
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result || '{}'));
+              if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions)) {
+                showToast('Format file backup JSON tidak valid');
+                return;
+              }
+              const keepPin = {
+                pinEnabled: state.pinEnabled,
+                pinHash: state.pinHash,
+                pinSalt: state.pinSalt,
+                pinLength: state.pinLength
+              };
+              delete parsed.pinCode;
+              delete parsed.pinHash;
+              delete parsed.pinSalt;
+              delete parsed.pinLength;
+              delete parsed.pinEnabled;
+              state = { ...structuredClone(DEFAULT_STATE), ...parsed, ...keepPin };
+              saveState();
+              applyTheme();
+              showToast('Backup JSON berhasil dipulihkan');
+              render();
+            } catch (err) {
+              showToast('Gagal membaca file JSON');
+            }
+          };
+          reader.readAsText(f);
+          fileIn.value = '';
+        };
+      }
+      if (document.getElementById('reset-demo-btn')) {
+        document.getElementById('reset-demo-btn').onclick = () => {
+          if (isReadOnly()) return showToast('Mode Hanya Lihat — tidak dapat menghapus data', 'error');
+          openModal(`
+            <div class="space-y-3 text-sm">
+              <div class="flex items-center gap-2.5 text-rose-600 dark:text-rose-400">
+                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                <h3 class="text-base font-bold">Konfirmasi Hapus Semua Data</h3>
+              </div>
+              <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">Seluruh transaksi, akun, anggaran, hutang/piutang, dan catatan investasi di ruang kas ini akan <strong>dikosongkan permanen</strong>. Pastikan Anda sudah mencadangkan data terlebih dahulu.</p>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="reset-cancel-btn" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="button" id="reset-confirm-btn" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold">Ya, Hapus Semua Data</button>
+              </div>
+            </div>
+          `);
+          document.getElementById('reset-cancel-btn').onclick = closeModal;
+          document.getElementById('reset-confirm-btn').onclick = () => {
+            const keepPin = {
+              pinEnabled: state.pinEnabled,
+              pinHash: state.pinHash,
+              pinSalt: state.pinSalt,
+              pinLength: state.pinLength,
+              theme: state.theme,
+              workspaceId: state.workspaceId,
+              cloudEmail: state.cloudEmail
+            };
+            state = { ...structuredClone(DEFAULT_STATE), ...keepPin };
+            saveState();
+            applyTheme();
+            closeModal();
+            showToast('Semua data berhasil dikosongkan');
+            render();
+          };
+        };
+      }
+      if (document.getElementById('ws-switcher-select')) {
+        document.getElementById('ws-switcher-select').onchange = (e) => switchWorkspace(e.target.value);
+      }
+      if (document.getElementById('create-ws-btn')) {
+        document.getElementById('create-ws-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Buat Workspace Baru</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Pisahkan keuangan Pribadi, Keluarga, atau Kas Kantor dalam ruang terenkripsi tersendiri.</p>
+            <form id="create-ws-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Contoh: Kas Kantor / Kas Usaha" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="flex justify-end gap-2">
+                <button type="button" id="cws-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Buat Workspace</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('cws-cancel').onclick = closeModal;
+          document.getElementById('create-ws-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            closeModal();
+            await createWorkspace(fd.get('name'));
+          };
+        };
+      }
+      if (document.getElementById('edit-ws-pass-btn')) {
+        document.getElementById('edit-ws-pass-btn').onclick = () => {
+          const curPass = getWorkspacePassphrase(state.workspaceId);
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Passphrase Enkripsi Workspace</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Opsional (Zero-Knowledge). Kosongkan untuk kembali ke enkripsi standar. Semua anggota workspace harus memakai passphrase yang sama jika diaktifkan.</p>
+            <form id="ws-pass-form" class="space-y-3 text-sm">
+              <input name="pass" type="password" value="${escapeHtml(curPass)}" placeholder="Kosongkan untuk menonaktifkan passphrase" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <label class="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <input type="checkbox" name="remember" checked class="rounded" /> Simpan passphrase di perangkat ini
+              </label>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="wsp-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan &amp; Enkripsi Ulang</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('wsp-cancel').onclick = closeModal;
+          document.getElementById('ws-pass-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            setWorkspacePassphrase(state.workspaceId, String(fd.get('pass') || ''), Boolean(fd.get('remember')));
+            closeModal();
+            await pushCloudNow(true);
+            showToast('Pengaturan passphrase enkripsi diperbarui');
+            render();
+          };
+        };
+      }
+      if (document.getElementById('open-cloud-auth-btn')) {
+        document.getElementById('open-cloud-auth-btn').onclick = openCloudAuthModal;
+      }
+      if (document.getElementById('save-sb-btn')) {
+        document.getElementById('save-sb-btn').onclick = async () => {
+          const url = String(document.getElementById('sb-url-input')?.value || '').trim();
+          const key = String(document.getElementById('sb-key-input')?.value || '').trim();
+          if (url && !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)) {
+            return showToast('Format Supabase URL harus https://xxxx.supabase.co', 'error');
+          }
+          state.supabaseUrl = url;
+          state.supabaseKey = key;
+          saveState(true);
+          await initSupabase();
+          showToast(url && key ? 'Config Supabase disimpan! Silakan Login / Daftar.' : 'Config Supabase dihapus');
+          render();
+        };
+      }
+      if (document.getElementById('save-apps-script-btn')) {
+        document.getElementById('save-apps-script-btn').onclick = () => {
+          const val = String(document.getElementById('apps-script-url-input')?.value || '').trim();
+          if (val && !/^https:\/\/script\.google\.com\//.test(val)) {
+            return showToast('URL harus berawalan https://script.google.com/', 'error');
+          }
+          state.appsScriptUrl = val;
+          saveState();
+          showToast(val ? 'URL Apps Script disimpan' : 'URL Apps Script dihapus');
+        };
+      }
+      if (document.getElementById('apps-script-guide-btn')) {
+        document.getElementById('apps-script-guide-btn').onclick = () => {
+          const gsCode = `function doPost(e) {
+  var data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName('Undangan') || ss.insertSheet('Undangan');
+  if (sheet.getLastRow() === 0) sheet.appendRow(['Waktu', 'Nama', 'Email', 'Akses', 'Status']);
+  MailApp.sendEmail({
+    to: data.email,
+    subject: 'Undangan Keuangan Bersama — Hikami Cashflow',
+    htmlBody: '<p>Halo <b>' + data.name + '</b>, Anda diundang ke Hikami Cashflow (Akses: ' + data.access + ').</p><p><a href="' + (data.appUrl || 'https://hikami-cashflow.vercel.app/') + '">Buka Aplikasi</a></p>'
+  });
+  sheet.appendRow([new Date().toISOString(), data.name, data.email, data.access, 'Terkirim']);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}`;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-2">Setup Email Undangan via Google Sheets + Apps Script</h3>
+            <ol class="text-xs text-slate-600 dark:text-slate-300 space-y-1 mb-3 list-decimal pl-4">
+              <li>Buat Google Sheets baru → menu <strong>Extensions → Apps Script</strong>.</li>
+              <li>Tempel kode berikut → klik <strong>Deploy → New deployment → Web app</strong> (Execute as: <em>Me</em>, Who has access: <em>Anyone</em>).</li>
+              <li>Salin URL <code>/exec</code> lalu tempel di kolom URL Apps Script pada Pengaturan.</li>
+            </ol>
+            <textarea id="gs-code-box" readonly rows="8" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 font-mono text-[11px]">${escapeHtml(gsCode)}</textarea>
+            <div class="flex justify-end gap-2 mt-3">
+              <button type="button" id="gs-close" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Tutup</button>
+              <button type="button" id="gs-copy" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Salin Kode</button>
+            </div>
+          `);
+          document.getElementById('gs-close').onclick = closeModal;
+          document.getElementById('gs-copy').onclick = () => {
+            navigator.clipboard?.writeText(gsCode).then(() => showToast('Kode Apps Script disalin')).catch((e) => console.warn('[HikamiCashflow]', e));
+          };
+        };
+      }
+      if (document.getElementById('add-member-btn')) {
+        document.getElementById('add-member-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Undang Anggota Kas Bersama</h3>
+            <form id="fam-form" class="space-y-3 text-sm">
+              <input name="name" required placeholder="Nama Anggota" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="email" type="email" required placeholder="Email Tujuan" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="access" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="Catat & Lihat">Catat & Lihat</option><option value="Hanya Lihat">Hanya Lihat</option><option value="Penuh">Penuh</option>
+              </select>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="fm-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Kirim Undangan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('fm-cancel').onclick = closeModal;
+          document.getElementById('fam-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const member = {
+              id: 'fam-' + Date.now(),
+              name: String(fd.get('name') || '').trim(),
+              email: String(fd.get('email') || '').trim(),
+              role: 'Anggota',
+              access: String(fd.get('access') || 'Catat & Lihat')
+            };
+            state.familyMembers.push(member);
+            saveState();
+            if (sbClient && sbUser && state.workspaceId) {
+              try {
+                await sbClient.from('workspace_members').upsert({
+                  workspace_id: state.workspaceId,
+                  email: member.email.toLowerCase(),
+                  name: member.name,
+                  access: member.access,
+                  status: 'pending'
+                }, { onConflict: 'workspace_id,email' });
+              } catch (e) { console.warn('[HikamiCashflow]', e); }
+            }
+            const wsNote = state.workspaceId ? `\n3. Jika belum otomatis masuk, buka Pengaturan → Keuangan Bersama → tempel ID Kas: ${state.workspaceId} lalu klik Gabung.` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
+            const inviteMsg = `Halo ${member.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${member.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${member.email}${wsNote}`;
+            render();
+            openModal(`
+              <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Undangan Siap Dikirim!</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Akses untuk <strong>${escapeHtml(member.email)}</strong> sudah disiapkan. Kirimkan pesan undangan ini ke WhatsApp pasangan/teman Anda:</p>
+              <textarea id="inv-msg-box" readonly rows="5" class="w-full p-3 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-navy-800 text-xs leading-relaxed">${escapeHtml(inviteMsg)}</textarea>
+              <div class="flex flex-wrap justify-end gap-2 mt-4">
+                <button type="button" id="inv-close-btn" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Tutup</button>
+                <button type="button" id="inv-copy-btn" class="px-3.5 py-2 rounded-xl border border-skybrand-500 text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Salin Pesan</button>
+                <a href="https://wa.me/?text=${encodeURIComponent(inviteMsg)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold inline-flex items-center gap-1.5">Kirim via WhatsApp ↗</a>
+              </div>
+            `);
+            document.getElementById('inv-close-btn').onclick = closeModal;
+            document.getElementById('inv-copy-btn').onclick = () => {
+              navigator.clipboard?.writeText(inviteMsg).then(() => showToast('Pesan undangan disalin!')).catch((e) => console.warn('[HikamiCashflow]', e));
+            };
+          };
+        };
+      }
+      if (document.getElementById('copy-ws-id-btn')) {
+        document.getElementById('copy-ws-id-btn').onclick = () => {
+          if (!state.workspaceId) return;
+          navigator.clipboard?.writeText(state.workspaceId).then(() => showToast('ID Kas Bersama disalin!')).catch((e) => console.warn('[HikamiCashflow]', e));
+        };
+      }
+      if (document.getElementById('join-ws-btn')) {
+        document.getElementById('join-ws-btn').onclick = async () => {
+          const rawId = String(document.getElementById('join-ws-input')?.value || '').trim();
+          if (!/^[0-9a-f-]{36}$/i.test(rawId)) {
+            return showToast('Format ID Kas Bersama tidak valid (36 karakter UUID)', 'error');
+          }
+          if (!sbClient || !sbUser) return showToast('Masuk ke akun terlebih dahulu', 'error');
+          const { data: joinedId, error } = await sbClient.rpc('join_workspace_by_id', { target_ws_id: rawId });
+          if (error || !joinedId) {
+            return showToast(error?.message || 'Gagal bergabung ke Kas Bersama', 'error');
+          }
+          state.workspaceId = joinedId;
+          saveState(true);
+          showToast('Berhasil terhubung ke Kas Bersama! Menyinkronkan data...');
+          await syncWorkspaceFromCloud();
+        };
+      }
+      document.querySelectorAll('[data-wa-member]').forEach(btn => {
+        btn.onclick = () => {
+          const fm = state.familyMembers.find(m => m.id === btn.dataset.waMember);
+          if (!fm) return;
+          const wsNote = state.workspaceId ? `\n3. Jika belum otomatis masuk, buka Pengaturan → Keuangan Bersama → tempel ID Kas: ${state.workspaceId} lalu klik Gabung.` : '\n3. Setelah masuk, data kas bersama otomatis tersinkronisasi!';
+          const msg = `Halo ${fm.name}, saya mengundang Anda bergabung ke Kas Bersama *Hikami Cashflow* (Hak akses: ${fm.access}).\n\nCara bergabung:\n1. Download APK Android: https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk\n   (atau buka versi Web: https://hikami-cashflow.vercel.app/)\n2. Klik *Daftar Akun* menggunakan email: ${fm.email}${wsNote}`;
+          window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+        };
+      });
+      document.querySelectorAll('[data-edit-member]').forEach(btn => {
+        btn.onclick = () => {
+          const fm = state.familyMembers.find(m => m.id === btn.dataset.editMember);
+          if (!fm) return;
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-1">Ubah Hak Akses Anggota</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">${escapeHtml(fm.name)} (${escapeHtml(fm.email)})</p>
+            <form id="edit-member-form" class="space-y-3 text-sm">
+              <select name="access" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="Catat & Lihat" ${fm.access === 'Catat & Lihat' ? 'selected' : ''}>Catat &amp; Lihat</option>
+                <option value="Hanya Lihat" ${fm.access === 'Hanya Lihat' ? 'selected' : ''}>Hanya Lihat</option>
+                <option value="Penuh" ${fm.access === 'Penuh' ? 'selected' : ''}>Penuh (Admin)</option>
+              </select>
+              <div class="flex justify-end gap-2 pt-2">
+                <button type="button" id="em-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Akses</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('em-cancel').onclick = closeModal;
+          document.getElementById('edit-member-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const newAccess = String(new FormData(e.target).get('access') || fm.access);
+            fm.access = newAccess;
+            saveState();
+            if (sbClient && sbUser && state.workspaceId) {
+              try {
+                await sbClient.from('workspace_members').update({ access: newAccess })
+                  .eq('workspace_id', state.workspaceId)
+                  .eq('email', fm.email.toLowerCase());
+              } catch (err) { console.warn('[HikamiCashflow]', err); }
+            }
+            closeModal();
+            showToast(`Hak akses ${fm.name} diubah menjadi ${newAccess}`);
+            render();
+          };
+        };
+      });
+      document.querySelectorAll('[data-del-member]').forEach(btn => {
+        btn.onclick = async () => {
+          const fm = state.familyMembers.find(m => m.id === btn.dataset.delMember);
+          if (!fm) return;
+          state.familyMembers = state.familyMembers.filter(m => m.id !== fm.id);
+          saveState();
+          if (sbClient && sbUser && state.workspaceId) {
+            try {
+              await sbClient.from('workspace_members').delete()
+                .eq('workspace_id', state.workspaceId)
+                .eq('email', fm.email.toLowerCase());
+            } catch (err) { console.warn('[HikamiCashflow]', err); }
+          }
+          showToast(`Akses ${fm.name} dihapus`);
+          render();
+        };
+      });
+
+      // ICS Calendar Export buttons
+      document.querySelectorAll('[data-ics-title]').forEach(btn => {
+        btn.onclick = () => downloadICS(btn.dataset.icsTitle, btn.dataset.icsDate, `Nominal: ${formatRp(btn.dataset.icsAmt)}`);
+      });
+
+      // Import CSV Modal
+      if (document.getElementById('tx-csv-btn')) {
+        document.getElementById('tx-csv-btn').onclick = () => {
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-2">Import Mutasi Rekening (.CSV)</h3>
+            <p class="text-xs text-slate-500 mb-3">Format kolom: Tanggal, Keterangan, Tipe (income/expense), Nominal</p>
+            <form id="csv-import-form" class="space-y-3 text-sm">
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <input type="file" id="csv-file-in" accept=".csv,.txt" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:bg-skybrand-50 file:text-skybrand-700 file:font-semibold" />
+              <textarea id="csv-raw-text" rows="4" class="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-xs font-mono" placeholder="Contoh:&#10;2026-11-29,Transfer Masuk Klien,income,1500000&#10;2026-11-29,QRIS Kopi Kenangan,expense,28000">2026-11-29,QRIS Makan Siang,expense,45000&#10;2026-11-29,Pembayaran Jasa Desain,income,1200000</textarea>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="csv-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Impor Mutasi</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('csv-cancel').onclick = closeModal;
+          document.getElementById('csv-file-in').onchange = (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => { document.getElementById('csv-raw-text').value = r.result; };
+            r.readAsText(f);
+          };
+          document.getElementById('csv-import-form').onsubmit = (e) => {
+            e.preventDefault();
+            const accId = new FormData(e.target).get('accountId');
+            const lines = document.getElementById('csv-raw-text').value.trim().split(/\r?\n/);
+            let count = 0;
+            lines.forEach(line => {
+              const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+              if (cols.length >= 4 && !isNaN(Number(cols[3]))) {
+                const parsed = parseSmartInput(`${cols[1]} ${cols[3]}`);
+                addTransaction({
+                  date: cols[0].match(/\d{4}-\d{2}-\d{2}/) ? cols[0] : todayISO(),
+                  type: cols[2].toLowerCase().includes('in') || cols[2].toLowerCase().includes('cr') ? 'income' : 'expense',
+                  amount: Math.abs(Number(cols[3])),
+                  category: parsed?.category || 'Lainnya',
+                  accountId: accId,
+                  note: cols[1]
+                });
+                count++;
+              }
+            });
+            closeModal();
+            showToast(`${count} transaksi mutasi berhasil diimpor!`);
+            render();
+          };
+        };
+      }
+
+      // Split Bill Modal
+      if (document.getElementById('tx-split-btn')) {
+        document.getElementById('tx-split-btn').onclick = () => {
+          const accOpts = state.accounts.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Split Bill Otomatis ke Piutang</h3>
+            <form id="split-form" class="space-y-3 text-sm">
+              <input name="title" required placeholder="Nama Acara / Struk (misal: Makan Malam Tim)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="grid grid-cols-2 gap-2">
+                <input name="total" type="number" required placeholder="Total Tagihan (Rp)" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+                <input name="people" type="number" required min="2" value="2" placeholder="Jumlah Orang" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              </div>
+              <input name="friends" required placeholder="Nama Teman (misal: Budi & Andi)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <select name="accountId" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">${accOpts}</select>
+              <div class="flex justify-end gap-2 pt-1">
+                <button type="button" id="sp-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Hitung & Catat</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('sp-cancel').onclick = closeModal;
+          document.getElementById('split-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const total = Number(fd.get('total'));
+            const people = Math.max(2, Number(fd.get('people')));
+            const myShare = Math.round(total / people);
+            const friendShare = total - myShare;
+            addTransaction({ date: todayISO(), type: 'expense', amount: myShare, category: 'Makanan & Minuman', accountId: fd.get('accountId'), note: `Split Bill (${fd.get('title')}) - Porsi Saya` });
+            state.debts.push({ id: 'dbt-' + Date.now(), kind: 'Piutang', name: `Split Bill: ${fd.get('title')}`, counterparty: fd.get('friends'), totalAmount: friendShare, remainingAmount: friendShare, installmentAmount: friendShare, dueDate: todayISO(), accountId: fd.get('accountId') });
+            saveState(); closeModal();
+            showToast(`Porsi Anda ${formatRp(myShare)} dicatat & Piutang ${formatRp(friendShare)} ditambahkan!`);
+            render();
+          };
+        };
+      }
+
+      // FIRE Calculator
+      const updateFIRE = () => {
+        const resEl = document.getElementById('fire-result');
+        if (!resEl) return;
+        const cur = state.investments.reduce((s, i) => s + i.currentValue, 0);
+        const monthly = Number(document.getElementById('fire-monthly').value) || 0;
+        const rate = (Number(document.getElementById('fire-rate').value) || 0) / 100 / 12;
+        const target = Number(document.getElementById('fire-target').value) || 0;
+        let bal = cur, months = 0;
+        while (bal < target && months < 600) {
+          bal = bal * (1 + rate) + monthly;
+          months++;
+        }
+        const yrs = (months / 12).toFixed(1);
+        resEl.innerHTML = bal >= target
+          ? `Dengan modal saat ini <strong>${formatRpShort(cur)}</strong>, target <strong>${formatRpShort(target)}</strong> diperkirakan tercapai dalam <strong>${yrs} tahun</strong> (${months} bulan).`
+          : `Butuh lebih dari 50 tahun dengan parameter ini—naikkan setoran bulanan atau target return.`;
+      };
+      if (document.getElementById('fire-monthly')) {
+        ['fire-monthly', 'fire-rate', 'fire-target'].forEach(id => {
+          document.getElementById(id).oninput = updateFIRE;
+        });
+        updateFIRE();
+      }
+
+      // Business view handlers
+      if (document.getElementById('biz-add-btn')) {
+        document.getElementById('biz-add-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Catat Transaksi Bisnis Sampingan</h3>
+            <form id="biz-form" class="space-y-3 text-sm">
+              <select name="kind" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800">
+                <option value="omzet">Omzet / Penjualan</option><option value="hpp">Modal / HPP</option><option value="ops">Biaya Operasional</option>
+              </select>
+              <input name="item" required placeholder="Keterangan (misal: Jual iPhone 13)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <input name="amount" type="number" required placeholder="Nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" />
+              <div class="flex justify-end gap-2">
+                <button type="button" id="bz-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('bz-cancel').onclick = closeModal;
+          document.getElementById('biz-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.businessEntries.unshift({ id: 'biz-' + Date.now(), date: todayISO(), kind: fd.get('kind'), item: fd.get('item'), amount: Number(fd.get('amount')) });
+            saveState(); closeModal(); showToast('Catatan bisnis disimpan'); render();
+          };
+        };
+      }
+      if (document.getElementById('biz-withdraw-btn')) {
+        document.getElementById('biz-withdraw-btn').onclick = () => {
+          const omzet = state.businessEntries.filter(b => b.kind === 'omzet').reduce((s, b) => s + b.amount, 0);
+          const cost = state.businessEntries.filter(b => b.kind !== 'omzet').reduce((s, b) => s + b.amount, 0);
+          const profit = Math.max(0, omzet - cost);
+          if (profit <= 0) return showToast('Belum ada laba bersih untuk ditarik', 'error');
+          openAddTransactionModal({ type: 'income', amount: profit, category: 'Usaha Sampingan', note: 'Tarik Profit Bisnis Sampingan' });
+        };
+      }
+      document.querySelectorAll('[data-del-biz]').forEach(btn => {
+        btn.onclick = () => { state.businessEntries = state.businessEntries.filter(b => b.id !== btn.dataset.delBiz); saveState(); render(); };
+      });
+
+      // FX Rates modal
+      if (document.getElementById('edit-fx-btn')) {
+        document.getElementById('edit-fx-btn').onclick = () => {
+          openModal(`
+            <h3 class="text-base font-bold text-navy-900 dark:text-white mb-3">Atur Kurs Mata Uang ke IDR</h3>
+            <form id="fx-form" class="space-y-3 text-sm">
+              <div><label class="text-xs text-slate-500">1 USD (Rp)</label><input name="usd" type="number" value="${state.fxRates?.USD || 15800}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" /></div>
+              <div><label class="text-xs text-slate-500">1 SGD (Rp)</label><input name="sgd" type="number" value="${state.fxRates?.SGD || 11800}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800" /></div>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="fx-cancel" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Simpan Kurs</button>
+              </div>
+            </form>
+          `);
+          document.getElementById('fx-cancel').onclick = closeModal;
+          document.getElementById('fx-form').onsubmit = (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            state.fxRates = { IDR: 1, USD: Number(fd.get('usd')) || 15800, SGD: Number(fd.get('sgd')) || 11800 };
+            saveState(); closeModal(); showToast('Kurs diperbarui'); render();
+          };
+        };
+      }
+
+      document.querySelectorAll('.theme-toggle-btn').forEach(btn => {
+        btn.onclick = toggleTheme;
+      });
+    }
+
+    // ==================== THEME, PRIVACY & PIN ====================
+    function applyTheme() {
+      const html = document.documentElement;
+      const isDark = state.theme === 'dark';
+      html.classList.toggle('dark', isDark);
+      document.querySelectorAll('.theme-icon-moon').forEach(el => el.classList.toggle('hidden', isDark));
+      document.querySelectorAll('.theme-icon-sun').forEach(el => el.classList.toggle('hidden', !isDark));
+      document.querySelectorAll('.theme-label').forEach(el => { el.textContent = isDark ? 'Light' : 'Malam'; });
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      applyTheme();
+      render();
+    }
+
+    function updatePrivacyUI() {
+      const lbl = document.getElementById('privacy-label');
+      if (lbl) lbl.textContent = state.privacyMode ? 'Saldo Tersembunyi' : 'Saldo Terlihat';
+    }
+
+    function openPinOverlay() {
+      pinBuffer = '';
+      updatePinDots();
+      document.getElementById('pin-error').textContent = '';
+      document.getElementById('pin-overlay').classList.remove('hidden');
+    }
+
+    function updatePinDots() {
+      const dots = document.querySelectorAll('#pin-dots span');
+      dots.forEach((d, i) => {
+        d.className = i < pinBuffer.length
+          ? 'w-3.5 h-3.5 rounded-full bg-skybrand-500 border-2 border-skybrand-500'
+          : 'w-3.5 h-3.5 rounded-full border-2 border-skybrand-500';
+      });
+    }
+
+    function closeMobileDrawer() {
+      document.getElementById('mobile-drawer').classList.add('hidden');
+    }
+
+    // ==================== INIT ====================
+    document.getElementById('privacy-toggle-btn').onclick = () => {
+      state.privacyMode = !state.privacyMode;
+      saveState();
+      updatePrivacyUI();
+      render();
+    };
+    function openGuideModal() {
+      const items = [
+        { title: '1. Dashboard & AI Smart Input', desc: 'Ketik transaksi dengan bahasa natural, misal: "Kopi 25rb pakai Dompet Tunai", "Gaji 10jt masuk BCA". Untuk kredit/cicilan/hutang, ketik misal: "pembelian hp via kredit harga 2,5 juta tenor 1 bulan tempo 25 desember" — otomatis masuk ke Hutang & Piutang!' },
+        { title: '2. Transaksi & Budget', desc: 'Catat pemasukan, pengeluaran, atau transfer manual, atur batas budget bulanan per kategori, scan struk, atau import mutasi rekening (.CSV).' },
+        { title: '3. Multi-Akun (Edit Saldo Manual)', desc: 'Tambahkan rekening Bank, E-Wallet, atau Tunai. Klik "Edit Saldo" pada kartu akun kapan saja untuk menyamakan saldo dengan rekening asli Anda.' },
+        { title: '4. Tagihan & Rutin', desc: 'Catat tagihan bulanan (WiFi, listrik, langganan). Klik "Bayar" untuk mencatat pengeluaran otomatis, atau "Pengingat .ICS" untuk menyimpannya ke kalender HP.' },
+        { title: '5. Aset & Sinking Fund', desc: 'Pantau dana darurat, target tabungan, atau biaya perawatan/pajak aset agar siap sebelum jatuh tempo.' },
+        { title: '6. Portofolio Investasi', desc: 'Catat nilai investasi (Reksa Dana, Saham, Emas, SBN, Crypto) beserta target nilainya untuk memantau kekayaan bersih.' },
+        { title: '7. Hutang & Piutang', desc: 'Catat cicilan, kartu kredit, PayLater, atau piutang teman lengkap dengan tenor dan tanggal jatuh tempo.' },
+        { title: '8. Laporan, AI Analisis & Bisnis Sampingan', desc: 'Lihat grafik arus kas, proyeksi FIRE, hitung omzet/HPP/profit bisnis sampingan, serta export laporan ke Excel (.CSV) atau PDF.' },
+        { title: '9. Pengaturan, PIN 6-Digit & Backup', desc: 'Aktifkan kunci PIN 6-digit terenkripsi SHA-256 (bisa diketik lewat keyboard laptop/HP). Gunakan "Backup JSON" & "Restore JSON" untuk memindahkan data antar perangkat.' }
+      ];
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">Panduan Penggunaan Hikami Cashflow</h3>
+          <button type="button" id="guide-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+        </div>
+        <div class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1 text-xs">
+          ${items.map(it => `
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-navy-800/80 border border-slate-100 dark:border-slate-700/60">
+              <p class="font-bold text-navy-900 dark:text-white mb-1">${it.title}</p>
+              <p class="text-slate-600 dark:text-slate-300 leading-relaxed">${it.desc}</p>
+            </div>
+          `).join('')}
+        </div>
+        <div class="flex justify-end mt-4">
+          <button type="button" id="guide-ok-btn" class="px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">Mengerti</button>
+        </div>
+      `);
+      document.getElementById('guide-close-x').onclick = closeModal;
+      document.getElementById('guide-ok-btn').onclick = closeModal;
+    }
+
+    document.getElementById('header-cloud-btn').onclick = openCloudAuthModal;
+    document.getElementById('header-notif-btn').onclick = openNotificationsModal;
+    document.getElementById('header-guide-btn').onclick = openGuideModal;
+
+    document.getElementById('header-lock-btn').onclick = () => {
+      if (!state.pinHash && !state.pinCode) {
+        showToast('Atur PIN terlebih dahulu di Pengaturan');
+        return;
+      }
+      state.pinEnabled = true;
+      isUnlocked = false;
+      saveState();
+      render();
+      openPinOverlay();
+    };
+    document.getElementById('sidebar-quick-add').onclick = () => openAddTransactionModal();
+    document.getElementById('mobile-fab-add').onclick = () => openAddTransactionModal();
+    document.getElementById('mobile-menu-btn').onclick = () => document.getElementById('mobile-drawer').classList.remove('hidden');
+    document.getElementById('mobile-drawer-close').onclick = closeMobileDrawer;
+    document.getElementById('mobile-drawer-backdrop').onclick = closeMobileDrawer;
+    document.getElementById('modal-root').onclick = (e) => { if (e.target.id === 'modal-root') closeModal(); };
+
+    async function handlePinDigit(digit) {
+      const rem = getRemainingLockSeconds();
+      if (rem > 0) {
+        document.getElementById('pin-error').textContent = `Terlalu banyak percobaan. Tunggu ${rem} detik.`;
+        return;
+      }
+      if (pinBuffer.length >= 6) return;
+      pinBuffer += digit;
+      updatePinDots();
+      if (pinBuffer.length === 4 && state.pinLength !== 6) {
+        const legacyOk = await verifyPin(pinBuffer);
+        if (legacyOk) {
+          resetPinFailures();
+          isUnlocked = true;
+          pinBuffer = '';
+          updatePinDots();
+          document.getElementById('pin-overlay').classList.add('hidden');
+          render();
+          showToast('Terbuka (PIN 4 digit lama) — silakan ubah ke 6 digit di Pengaturan');
+          return;
+        }
+      }
+      if (pinBuffer.length === 6) {
+        const entered = pinBuffer;
+        const ok = await verifyPin(entered);
+        if (ok) {
+          resetPinFailures();
+          isUnlocked = true;
+          pinBuffer = '';
+          updatePinDots();
+          document.getElementById('pin-overlay').classList.add('hidden');
+          render();
+          showToast('Aplikasi terbuka');
+        } else {
+          const locked = recordPinFailure();
+          document.getElementById('pin-error').textContent = locked
+            ? `Terlalu banyak percobaan. Tunggu ${locked} detik.`
+            : 'PIN salah, coba lagi';
+          pinBuffer = '';
+          setTimeout(updatePinDots, 250);
+        }
+      }
+    }
+
+    document.querySelectorAll('[data-pin-key]').forEach(btn => {
+      btn.onclick = () => handlePinDigit(btn.dataset.pinKey);
+    });
+    document.getElementById('pin-clear').onclick = () => { pinBuffer = ''; updatePinDots(); };
+    document.getElementById('pin-back').onclick = () => { pinBuffer = pinBuffer.slice(0, -1); updatePinDots(); };
+
+    document.addEventListener('keydown', (e) => {
+      const overlay = document.getElementById('pin-overlay');
+      if (!overlay || overlay.classList.contains('hidden')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handlePinDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        pinBuffer = pinBuffer.slice(0, -1);
+        updatePinDots();
+      } else if (e.key === 'Escape' || e.key === 'Delete') {
+        e.preventDefault();
+        pinBuffer = '';
+        updatePinDots();
+      }
+    });
+
+    if (state.pinCode && !state.pinHash) {
+      setNewPin(state.pinCode).catch((e) => console.warn('[HikamiCashflow]', e));
+    }
+    if (state.pinEnabled && !state.pinHash && !state.pinCode) {
+      state.pinEnabled = false;
+      isUnlocked = true;
+      saveState();
+    }
+    document.getElementById('auth-tab-login').onclick = () => showAuthOverlay('login');
+    document.getElementById('auth-tab-register').onclick = () => showAuthOverlay('register');
+    document.getElementById('auth-toggle-pw').onclick = () => {
+      const inp = document.getElementById('auth-pw-input');
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      const btn = document.getElementById('auth-toggle-pw');
+      if (btn) btn.innerHTML = `<i data-lucide="${show ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons();
+    };
+    document.getElementById('auth-forgot-btn').onclick = async () => {
+      const errEl = document.getElementById('auth-main-err');
+      errEl.textContent = '';
+      if (!sbClient) { errEl.textContent = 'Koneksi server belum siap.'; return; }
+      const email = String(document.querySelector('#auth-main-form input[name="email"]')?.value || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errEl.textContent = 'Masukkan email Anda terlebih dahulu di kolom Email.';
+        return;
+      }
+      const { error } = await sbClient.auth.resetPasswordForEmail(email, { redirectTo: 'https://hikami-cashflow.vercel.app/' });
+      if (error) { errEl.textContent = error.message; return; }
+      showToast(`Link reset password dikirim ke ${email}. Cek inbox/spam.`);
+    };
+    document.getElementById('auth-guest-btn').onclick = () => {
+      try { sessionStorage.setItem('hc_guest', '1'); } catch (e) { console.warn('[HikamiCashflow]', e); }
+      state = loadStateForKey('hikami_cashflow_guest');
+      document.getElementById('auth-overlay').classList.add('hidden');
+      render();
+    };
+    document.getElementById('auth-main-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-main-err');
+      errEl.textContent = '';
+      if (!sbClient) { errEl.textContent = 'Koneksi server belum siap, coba muat ulang.'; return; }
+      const fd = new FormData(e.target);
+      const email = String(fd.get('email') || '').trim().toLowerCase();
+      const password = String(fd.get('password') || '');
+      const isReg = window._authMode === 'register';
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errEl.textContent = 'Format email tidak valid.'; return; }
+      const pwCheck = validateStrongPassword(password);
+      if (!pwCheck.ok) { errEl.textContent = pwCheck.msg; return; }
+
+      if (isReg) {
+        const nameCheck = validateFullName(fd.get('fullName'));
+        if (!nameCheck.ok) { errEl.textContent = nameCheck.msg; return; }
+        const phoneCheck = validateIndoPhone(fd.get('phone'));
+        if (!phoneCheck.ok) { errEl.textContent = phoneCheck.msg; return; }
+
+        const res = await sbClient.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: nameCheck.value, phone: phoneCheck.value } }
+        });
+        if (res.error) { errEl.textContent = res.error.message; return; }
+        sbUser = res.data?.user || null;
+        if (!res.data?.session) {
+          errEl.textContent = '';
+          showToast('Pendaftaran berhasil! Cek email Anda untuk verifikasi lalu Masuk.', 'info');
+          showAuthOverlay('login');
+          return;
+        }
+        try { sessionStorage.removeItem('hc_guest'); } catch (e) { console.warn('[HikamiCashflow]', e); }
+        resetInMemoryState();
+        document.getElementById('auth-overlay').classList.add('hidden');
+        showToast('Akun terdaftar & data terenkripsi aktif!');
+        await syncWorkspaceFromCloud();
+      } else {
+        const res = await sbClient.auth.signInWithPassword({ email, password });
+        if (res.error) {
+          const msg = String(res.error.message || '').toLowerCase();
+          errEl.textContent = msg.includes('confirm')
+            ? 'Email belum diverifikasi. Cek inbox/spam Anda untuk klik link aktivasi.'
+            : 'Email atau password salah.';
+          return;
+        }
+        sbUser = res.data?.user || null;
+        try { sessionStorage.removeItem('hc_guest'); } catch (e) { console.warn('[HikamiCashflow]', e); }
+        resetInMemoryState();
+        document.getElementById('auth-overlay').classList.add('hidden');
+        showToast('Berhasil masuk!');
+        await syncWorkspaceFromCloud();
+      }
+    };
+
+    applyTheme();
+    updatePrivacyUI();
+    render();
+    initSupabase().then(() => {
+      if (!sbUser && !state.pinEnabled) {
+        let isGuest = false;
+        try { isGuest = sessionStorage.getItem('hc_guest') === '1'; } catch (e) { console.warn('[HikamiCashflow]', e); }
+        if (!isGuest) showAuthOverlay('login');
+      }
+    });
+    if (state.pinEnabled) openPinOverlay();

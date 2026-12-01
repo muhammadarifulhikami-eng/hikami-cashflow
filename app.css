@@ -1,0 +1,69 @@
+body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background-color: #dbeafe;
+      background-image:
+        radial-gradient(at 8% 6%, rgba(56, 189, 248, 0.42) 0px, transparent 46%),
+        radial-gradient(at 92% 10%, rgba(129, 140, 248, 0.36) 0px, transparent 44%),
+        radial-gradient(at 78% 68%, rgba(34, 211, 238, 0.28) 0px, transparent 48%),
+        radial-gradient(at 18% 88%, rgba(59, 130, 246, 0.28) 0px, transparent 50%),
+        linear-gradient(135deg, #e0f2fe 0%, #eef2ff 50%, #ecfeff 100%);
+      background-attachment: fixed;
+    }
+    html.dark body {
+      background-color: #050a18;
+      background-image:
+        radial-gradient(at 12% 8%, rgba(14, 165, 233, 0.34) 0px, transparent 46%),
+        radial-gradient(at 88% 14%, rgba(99, 102, 241, 0.30) 0px, transparent 44%),
+        radial-gradient(at 75% 78%, rgba(6, 182, 212, 0.22) 0px, transparent 48%),
+        radial-gradient(at 18% 88%, rgba(37, 99, 235, 0.22) 0px, transparent 50%),
+        linear-gradient(145deg, #050a18 0%, #0b132b 55%, #071022 100%);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* iOS 27 Liquid Glassmorphism Surfaces */
+    #app-content .bg-white,
+    aside,
+    header,
+    #mobile-bottom-nav,
+    #modal-box {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.34)) !important;
+      backdrop-filter: blur(30px) saturate(210%);
+      -webkit-backdrop-filter: blur(30px) saturate(210%);
+      border: 1px solid rgba(255, 255, 255, 0.72) !important;
+      box-shadow: 0 12px 36px -14px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+    html.dark #app-content .dark\:bg-navy-900,
+    html.dark aside,
+    html.dark header,
+    html.dark #mobile-bottom-nav,
+    html.dark #modal-box {
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.58), rgba(15, 23, 42, 0.38)) !important;
+      backdrop-filter: blur(32px) saturate(210%);
+      -webkit-backdrop-filter: blur(32px) saturate(210%);
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      box-shadow: 0 16px 42px -14px rgba(2, 6, 23, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    aside {
+      background: linear-gradient(170deg, rgba(15, 23, 42, 0.82), rgba(15, 23, 42, 0.68)) !important;
+      border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+    }
+    #app-content .rounded-2xl,
+    #modal-box {
+      border-radius: 24px !important;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    #print-report-sheet { display: none; }
+    @page { size: A4; margin: 14mm; }
+    @media print {
+      .no-print, #pin-overlay, #auth-overlay, #toast-container, #mobile-bottom-nav, #modal-root, header, aside, #app-content { display: none !important; }
+      body { background: #ffffff !important; background-image: none !important; color: #0f172a !important; margin: 0 !important; padding: 0 !important; }
+      #print-report-sheet { display: block !important; width: 100% !important; color: #0f172a !important; font-size: 11px; line-height: 1.45; }
+      #print-report-sheet table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+      #print-report-sheet th, #print-report-sheet td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+      #print-report-sheet th { background: #f1f5f9 !important; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      #print-report-sheet .pr-section { margin-top: 14px; break-inside: avoid; }
+    }
+
+/* Read-only mode & empty state helpers */
+.hc-readonly-hide { display: none !important; }
