@@ -609,8 +609,10 @@
 
       document.querySelectorAll('.mobile-tab').forEach(btn => {
         const isAct = btn.dataset.nav === state.activeTab;
-        btn.className = `mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
-          isAct ? 'text-skybrand-600 dark:text-skybrand-400' : 'text-slate-500 dark:text-slate-400'
+        btn.className = `mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition ${
+          isAct
+            ? 'bg-white dark:bg-white/20 text-navy-900 dark:text-white shadow-md ring-1 ring-white/80 dark:ring-white/20'
+            : 'text-slate-500 dark:text-slate-300 hover:bg-white/50 dark:hover:bg-white/10'
         }`;
       });
     }

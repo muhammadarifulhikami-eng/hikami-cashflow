@@ -302,22 +302,22 @@
     </div>
   </div>
 
-  <!-- Mobile Bottom Navigation -->
-  <nav id="mobile-bottom-nav" class="no-print md:hidden fixed bottom-0 inset-x-0 bg-white dark:bg-navy-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-around h-16 z-30 px-1">
-    <button type="button" data-nav="dashboard" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-skybrand-600 dark:text-skybrand-400">
-      <i data-lucide="layout-dashboard" class="w-5 h-5"></i><span>Dashboard</span>
+  <!-- Mobile Bottom Navigation (Floating Liquid Glass Pill) -->
+  <nav id="mobile-bottom-nav" class="no-print md:hidden fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-md rounded-full h-16 z-30 px-2 flex items-center justify-around">
+    <button type="button" data-nav="dashboard" title="Dashboard" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+      <i data-lucide="home" class="w-5 h-5"></i>
     </button>
-    <button type="button" data-nav="transactions" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-      <i data-lucide="arrow-left-right" class="w-5 h-5"></i><span>Transaksi</span>
+    <button type="button" data-nav="transactions" title="Transaksi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+      <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
     </button>
-    <button type="button" id="mobile-fab-add" class="w-11 h-11 -mt-4 rounded-2xl bg-skybrand-500 text-white shadow-lg shadow-skybrand-500/30 flex items-center justify-center">
+    <button type="button" id="mobile-fab-add" title="Catat Transaksi" class="glass-btn-3d w-12 h-12 rounded-full bg-gradient-to-br from-blue-500 to-skybrand-600 text-white shadow-lg shadow-blue-500/40 flex items-center justify-center shrink-0">
       <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
-    <button type="button" data-nav="investments" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-      <i data-lucide="trending-up" class="w-5 h-5"></i><span>Investasi</span>
+    <button type="button" data-nav="investments" title="Investasi" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+      <i data-lucide="trending-up" class="w-5 h-5"></i>
     </button>
-    <button type="button" data-nav="reports" class="mobile-tab flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
-      <i data-lucide="sparkles" class="w-5 h-5"></i><span>AI & PDF</span>
+    <button type="button" data-nav="reports" title="AI & PDF" class="mobile-tab flex items-center justify-center w-12 h-11 rounded-full transition">
+      <i data-lucide="sparkles" class="w-5 h-5"></i>
     </button>
   </nav>
 
