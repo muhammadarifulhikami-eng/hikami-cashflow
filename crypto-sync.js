@@ -950,7 +950,7 @@
           <div class="min-w-0 flex-1">
             <p class="text-sm font-bold text-navy-900 dark:text-white truncate">${escapeHtml(fullName)}</p>
             <p class="text-xs font-semibold text-skybrand-600 dark:text-skybrand-300 truncate">${escapeHtml(jobTitle)}</p>
-            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(sbUser.email)}</p>
+            <p class="text-[11px] text-slate-700 dark:text-slate-300 truncate">${escapeHtml(sbUser.email)}</p>
             <div class="flex flex-wrap items-center gap-1.5 mt-1">
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">AES-256-GCM</span>
               <span class="px-2 py-0.5 rounded-full bg-skybrand-500/15 text-skybrand-700 dark:text-skybrand-300 text-[10px] font-bold">${escapeHtml(currentWorkspaceName)} · ${escapeHtml(sbRole)}</span>

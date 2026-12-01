@@ -335,6 +335,10 @@
     }
 
     // ==================== I18N & CAPSULE TOGGLES ====================
+    function t(idText, enText) {
+      return state.lang === 'en' ? enText : idText;
+    }
+
     const I18N_NAV = {
       id: {
         dashboard: 'Dashboard', transactions: 'Transaksi & Budget', accounts: 'Multi-Akun',
@@ -345,8 +349,23 @@
       en: {
         dashboard: 'Dashboard', transactions: 'Transactions & Budget', accounts: 'Multi-Accounts',
         bills: 'Bills & Recurring', assets: 'Assets & Sinking Fund', investments: 'Investments',
-        debts: 'Debts & Receivables', reports: 'Reports & AI Analysis', business: 'Side Business',
+        debts: 'Debts & Receivables', reports: 'Reports & AI Analysis', business: 'Business',
         settings: 'Settings & Security'
+      }
+    };
+
+    const I18N_SHORT = {
+      id: {
+        dashboard: 'Dashboard', transactions: 'Transaksi', accounts: 'Multi-Akun',
+        bills: 'Tagihan', assets: 'Aset', investments: 'Investasi',
+        debts: 'Hutang', reports: 'Laporan', business: 'Bisnis',
+        settings: 'Pengaturan'
+      },
+      en: {
+        dashboard: 'Dashboard', transactions: 'Transactions', accounts: 'Accounts',
+        bills: 'Bills', assets: 'Assets', investments: 'Invest',
+        debts: 'Debts', reports: 'Reports', business: 'Business',
+        settings: 'Settings'
       }
     };
 
@@ -418,7 +437,7 @@
             <span class="text-sm font-bold">${ID_MONTHS[viewM - 1]} ${viewY}</span>
             <button type="button" id="gdp-next" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
           </div>
-          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400">
+          <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-700 dark:text-slate-200">
             <span>Sn</span><span>Sl</span><span>Rb</span><span>Km</span><span>Jm</span><span>Sb</span><span>Mg</span>
           </div>
           <div class="grid grid-cols-7 gap-1 text-center">${cells}</div>
@@ -628,8 +647,15 @@
       updateCapsuleToggles();
 
       const cur = NAV_ITEMS.find(n => n.id === state.activeTab) || NAV_ITEMS[0];
-      document.getElementById('page-title').textContent = cur.label;
+      const lang = state.lang || 'id';
+      const isMob = window.innerWidth < 640;
+      const pageTitle = isMob ? (I18N_SHORT[lang]?.[cur.id] || cur.label) : (I18N_NAV[lang]?.[cur.id] || cur.label);
+      document.getElementById('page-title').textContent = pageTitle;
       document.getElementById('page-subtitle').textContent = cur.subtitle;
+      const sqa = document.querySelector('#sidebar-quick-add span');
+      if (sqa) sqa.textContent = t('Catat Transaksi', 'Add Transaction');
+      const mdg = document.querySelector('#mobile-drawer-guide-btn span');
+      if (mdg) mdg.textContent = t('Panduan Penggunaan', 'User Guide');
 
       document.querySelectorAll('.mobile-tab').forEach(btn => {
         const isAct = btn.dataset.nav === state.activeTab;
@@ -766,16 +792,16 @@
             <span class="p-2 rounded-xl bg-gradient-to-br from-skybrand-400 to-indigo-500 text-white shadow"><i data-lucide="scan-line" class="w-4 h-4"></i></span>
             <h3 class="text-base font-bold text-navy-900 dark:text-white">AI Scan Struk Belanja</h3>
           </div>
-          <button type="button" id="modal-close-x" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+          <button type="button" id="modal-close-x" aria-label="Tutup" class="glass-btn-3d w-8 h-8 rounded-full bg-skybrand-400 text-white flex items-center justify-center shadow-md shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
-        <p class="text-xs text-slate-600 dark:text-slate-300 mb-3">Unggah foto struk belanja atau pilih contoh struk di bawah untuk ekstraksi otomatis:</p>
-        <label class="flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed border-skybrand-400/60 bg-gradient-to-br from-skybrand-50/80 to-indigo-50/60 dark:from-skybrand-900/25 dark:to-indigo-900/20 cursor-pointer hover:border-skybrand-500 transition mb-4 text-center">
+        <p class="text-xs text-slate-700 dark:text-slate-200 mb-3">Unggah foto struk belanja atau pilih contoh struk di bawah untuk ekstraksi otomatis:</p>
+        <label class="flex flex-col items-center justify-center p-4 rounded-2xl border-2 border-dashed border-skybrand-400/70 bg-gradient-to-br from-sky-50/90 to-indigo-50/80 dark:from-sky-950/50 dark:to-indigo-950/40 cursor-pointer hover:border-skybrand-500 transition mb-4 text-center">
           <i data-lucide="camera" class="w-6 h-6 text-skybrand-500 mb-1.5"></i>
           <span class="text-xs font-bold text-navy-900 dark:text-white">Pilih / Ambil Foto Struk</span>
-          <span class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Mendukung JPG, PNG, WEBP</span>
+          <span class="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">Mendukung JPG, PNG, WEBP</span>
           <input type="file" id="receipt-file-input" accept="image/*" class="hidden" />
         </label>
-        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Contoh Struk Cepat</p>
+        <p class="text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2">Contoh Struk Cepat</p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-2">
           <button type="button" class="sample-receipt glass-pill-3d p-3 rounded-2xl text-left text-xs border-l-4 border-l-skybrand-500" data-text="Indomaret Belanja Harian 87500 pakai GoPay">
             <div class="flex items-center gap-2 mb-1">
@@ -2213,13 +2239,13 @@
         { title: '5. Aset & Sinking Fund', desc: 'Pantau dana darurat, target tabungan, atau biaya perawatan/pajak aset agar siap sebelum jatuh tempo.' },
         { title: '6. Portofolio Investasi', desc: 'Catat nilai investasi (Reksa Dana, Saham, Emas, SBN, Crypto) beserta target nilainya untuk memantau kekayaan bersih.' },
         { title: '7. Hutang & Piutang', desc: 'Catat cicilan, kartu kredit, PayLater, atau piutang teman lengkap dengan tenor dan tanggal jatuh tempo.' },
-        { title: '8. Laporan, AI Analisis & Bisnis Sampingan', desc: 'Lihat grafik arus kas, proyeksi FIRE, hitung omzet/HPP/profit bisnis sampingan, serta export laporan ke Excel (.CSV) atau PDF.' },
+        { title: '8. Laporan, AI Analisis & Bisnis', desc: 'Lihat grafik arus kas, proyeksi FIRE (bebas finansial), hitung omzet/HPP/profit bisnis, rekap PPh Final UMKM 0,5% (bebas s/d omzet Rp500 jt/thn PP 55/2022), serta export laporan ke Excel (.XLS/.CSV) atau PDF.' },
         { title: '9. Pengaturan, PIN 6-Digit & Backup', desc: 'Aktifkan kunci PIN 6-digit terenkripsi SHA-256 (bisa diketik lewat keyboard laptop/HP). Gunakan "Backup JSON" & "Restore JSON" untuk memindahkan data antar perangkat.' }
       ];
       openModal(`
         <div class="flex items-center justify-between mb-3">
           <h3 class="text-base font-bold text-navy-900 dark:text-white">Panduan Penggunaan Hikami Cashflow</h3>
-          <button type="button" id="guide-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
+          <button type="button" id="guide-close-x" aria-label="Tutup" class="glass-btn-3d w-8 h-8 rounded-full bg-skybrand-400 text-white flex items-center justify-center shadow-md shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
         <div class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1 text-xs">
           ${items.map(it => `
@@ -2240,6 +2266,22 @@
     document.getElementById('header-cloud-btn').onclick = openCloudAuthModal;
     document.getElementById('header-notif-btn').onclick = openNotificationsModal;
     document.getElementById('header-guide-btn').onclick = openGuideModal;
+    if (document.getElementById('mobile-drawer-guide-btn')) {
+      document.getElementById('mobile-drawer-guide-btn').onclick = () => { closeMobileDrawer(); openGuideModal(); };
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+        document.getElementById('hc-glass-picker-pop')?.remove();
+        document.getElementById('hc-avatar-picker-pop')?.remove();
+      }
+    });
+    window.addEventListener('resize', () => {
+      const cur = NAV_ITEMS.find(n => n.id === state.activeTab) || NAV_ITEMS[0];
+      const lang = state.lang || 'id';
+      const el = document.getElementById('page-title');
+      if (el) el.textContent = window.innerWidth < 640 ? (I18N_SHORT[lang]?.[cur.id] || cur.label) : (I18N_NAV[lang]?.[cur.id] || cur.label);
+    });
 
     document.getElementById('header-lock-btn').onclick = () => {
       if (!state.pinHash && !state.pinCode) {

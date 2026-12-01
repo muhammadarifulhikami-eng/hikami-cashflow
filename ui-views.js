@@ -266,7 +266,7 @@
                 ${period === 'custom' ? `
                   <div class="flex items-center gap-1.5 w-full sm:w-auto">
                     <input id="tx-date-from" type="date" value="${escapeHtml(fromD)}" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800 text-[11px]" />
-                    <span class="text-[11px] text-slate-400">s/d</span>
+                    <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">s/d</span>
                     <input id="tx-date-to" type="date" value="${escapeHtml(toD)}" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800 text-[11px]" />
                   </div>
                 ` : ''}
@@ -310,10 +310,10 @@
                     <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       <span class="text-sm font-bold tabular-nums ${t.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : t.type === 'transfer' ? 'text-skybrand-600 dark:text-skybrand-400' : 'text-navy-900 dark:text-slate-100'}">${sign}${formatRp(t.amount)}</span>
                       ${!isReadOnly() ? `
-                        <button type="button" data-edit-tx="${t.id}" title="Edit Transaksi" class="p-1.5 rounded-lg text-slate-400 hover:text-skybrand-500 hover:bg-skybrand-50 dark:hover:bg-skybrand-900/30 transition">
+                        <button type="button" data-edit-tx="${t.id}" title="Edit Transaksi" class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-skybrand-500 hover:bg-skybrand-50 dark:hover:bg-skybrand-900/30 transition">
                           <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                         </button>
-                        <button type="button" data-del-tx="${t.id}" title="Hapus" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
+                        <button type="button" data-del-tx="${t.id}" title="Hapus" class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 transition">
                           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                       ` : ''}
@@ -438,8 +438,11 @@
       return `
         <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
           <div>
-            <h2 class="font-bold text-navy-900 dark:text-white text-base">Perawatan Aset, Pajak & Sinking Fund</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Otomatis hitung dana sisihan per bulan agar tidak kaget saat jatuh tempo</p>
+            <h2 class="font-bold text-navy-900 dark:text-white text-base inline-flex items-center gap-1.5">
+              <span>${t('Perawatan Aset, Pajak & Sinking Fund', 'Asset Care, Tax & Sinking Fund')}</span>
+              <span title="Sinking Fund = dana cadangan yang disisihkan bertahap tiap bulan untuk kebutuhan terjadwal (servis, pajak, dll.)" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-skybrand-500/15 text-skybrand-600 dark:text-skybrand-300 text-[10px] font-bold cursor-help">?</span>
+            </h2>
+            <p class="text-xs text-slate-600 dark:text-slate-300">${t('Dana cadangan rutin bertahap agar tidak kaget saat jatuh tempo', 'Monthly reserve fund so scheduled bills never catch you off guard')}</p>
           </div>
           <button type="button" id="add-asset-btn" class="px-4 py-2 rounded-xl bg-skybrand-500 hover:bg-skybrand-600 text-white text-xs font-semibold">+ Tambah Jadwal / Dana</button>
         </div>
@@ -530,7 +533,11 @@
               </div>
             </div>
             <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-              <h2 class="font-bold text-navy-900 dark:text-white text-base">Kalkulator Proyeksi & FIRE</h2>
+              <h2 class="font-bold text-navy-900 dark:text-white text-base inline-flex items-center gap-1.5">
+                <span>${t('Kalkulator Proyeksi & FIRE', 'Projection & FIRE Calculator')}</span>
+                <span title="FIRE (Financial Independence, Retire Early) = target bebas finansial saat hasil investasi mampu menutup biaya hidup" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-skybrand-500/15 text-skybrand-600 dark:text-skybrand-300 text-[10px] font-bold cursor-help">?</span>
+              </h2>
+              <p class="text-[11px] text-slate-600 dark:text-slate-300 -mt-1">${t('Hitung estimasi waktu mencapai kebebasan finansial', 'Estimate years to reach financial independence')}</p>
               <div class="grid grid-cols-2 gap-2 text-xs">
                 <div>
                   <label class="text-slate-500">Setoran / bln (Rp)</label>
@@ -659,23 +666,29 @@
                 <input id="rep-month-input" type="month" value="${escapeHtml(repMonth)}" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-navy-800 text-xs font-semibold" />
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-900/20 border border-emerald-200/60 dark:border-emerald-700/40">
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Omzet / Pemasukan</p>
-                  <p class="text-base font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">${formatRp(totalOmzet)}</p>
+                <div class="p-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50">
+                  <p class="text-[11px] text-slate-600 dark:text-slate-300">${t('Omzet / Pemasukan', 'Revenue / Income')}</p>
+                  <p class="text-base font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums whitespace-nowrap mt-0.5">${formatRp(totalOmzet)}</p>
                 </div>
-                <div class="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-900/20 border border-rose-200/60 dark:border-rose-700/40">
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Beban / Biaya</p>
-                  <p class="text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums mt-0.5">${formatRp(totalCost)}</p>
+                <div class="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/40 border border-rose-200/70 dark:border-rose-800/50">
+                  <p class="text-[11px] text-slate-600 dark:text-slate-300">${t('Beban / Biaya', 'Expenses / Costs')}</p>
+                  <p class="text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap mt-0.5">${formatRp(totalCost)}</p>
                 </div>
-                <div class="p-3 rounded-xl bg-skybrand-50/70 dark:bg-skybrand-900/20 border border-skybrand-200/60 dark:border-skybrand-700/40">
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Laba Bersih (${margin}%)</p>
-                  <p class="text-base font-extrabold ${netProfit >= 0 ? 'text-navy-900 dark:text-white' : 'text-rose-600'} tabular-nums mt-0.5">${formatRp(netProfit)}</p>
+                <div class="p-3 rounded-xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/70 dark:border-sky-800/50">
+                  <p class="text-[11px] text-slate-600 dark:text-slate-300">${t('Laba Bersih', 'Net Profit')} (${margin}%)</p>
+                  <p class="text-base font-extrabold ${netProfit >= 0 ? 'text-navy-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'} tabular-nums whitespace-nowrap mt-0.5">${formatRp(netProfit)}</p>
                 </div>
-                <div class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-900/20 border border-amber-200/60 dark:border-amber-700/40">
-                  <p class="text-[11px] text-slate-500 dark:text-slate-400">Est. PPh Final (0,5%)</p>
-                  <p class="text-base font-extrabold text-amber-700 dark:text-amber-300 tabular-nums mt-0.5">${formatRp(pphFinal)}</p>
+                <div class="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/50">
+                  <p class="text-[11px] text-slate-600 dark:text-slate-300 inline-flex items-center gap-1">
+                    <span>${t('Est. PPh Final (0,5%)', 'Est. SME Tax (0.5%)')}</span>
+                    <span title="PP 55/2022: UMKM Orang Pribadi dengan omzet bruto hingga Rp500 juta/tahun bebas PPh Final 0,5%" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-500/25 text-amber-800 dark:text-amber-200 text-[9px] font-bold cursor-help">?</span>
+                  </p>
+                  <p class="text-base font-extrabold text-amber-700 dark:text-amber-300 tabular-nums whitespace-nowrap mt-0.5">${formatRp(pphFinal)}</p>
                 </div>
               </div>
+              <p class="text-[11px] text-amber-700 dark:text-amber-300/90 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 rounded-xl px-3 py-2">
+                <strong>Catatan Pajak (PP 55/2022):</strong> UMKM Orang Pribadi dengan total omzet bruto <strong>≤ Rp500 juta/tahun bebas PPh Final 0,5%</strong>. Nilai di atas adalah simulasi tarif bila melebihi batas PTKP omzet.
+              </p>
             </div>
           `;
         })()}
@@ -717,20 +730,23 @@
         ${renderSmartInputCard('AI Smart Input · Bisnis', 'Omzet jualan hari ini 450rb ke BCA', 'Beli bahan baku 150rb pakai Dompet Tunai', 'Catat omzet/modal bisnis cepat...')}
         <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-500">Total Omzet</p>
-            <p class="text-xl font-extrabold text-skybrand-600 dark:text-skybrand-400 tabular-nums mt-1">${formatRp(omzet)}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300">${t('Total Omzet', 'Total Revenue')}</p>
+            <p class="text-xl font-extrabold text-skybrand-600 dark:text-skybrand-400 tabular-nums whitespace-nowrap mt-1">${formatRp(omzet)}</p>
           </div>
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-500">Modal / HPP</p>
-            <p class="text-xl font-extrabold text-navy-900 dark:text-white tabular-nums mt-1">${formatRp(hpp)}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300 inline-flex items-center gap-1">
+              <span>${t('Modal / HPP', 'Capital / COGS')}</span>
+              <span title="HPP (Harga Pokok Penjualan) = modal beli barang dagangan atau bahan baku" class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-skybrand-500/15 text-skybrand-600 dark:text-skybrand-300 text-[9px] font-bold cursor-help">?</span>
+            </p>
+            <p class="text-xl font-extrabold text-navy-900 dark:text-white tabular-nums whitespace-nowrap mt-1">${formatRp(hpp)}</p>
           </div>
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-500">Biaya Operasional</p>
-            <p class="text-xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums mt-1">${formatRp(ops)}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300">${t('Biaya Operasional', 'Operating Costs')}</p>
+            <p class="text-xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums whitespace-nowrap mt-1">${formatRp(ops)}</p>
           </div>
           <div class="bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-            <p class="text-xs text-slate-500">Laba Bersih (Margin ${margin}%)</p>
-            <p class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1">${formatRp(profit)}</p>
+            <p class="text-xs text-slate-600 dark:text-slate-300">${t('Laba Bersih', 'Net Profit')} (${t('Margin', 'Margin')} ${margin}%)</p>
+            <p class="text-xl font-extrabold ${profit >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'} tabular-nums whitespace-nowrap mt-1">${formatRp(profit)}</p>
           </div>
         </div>
 
