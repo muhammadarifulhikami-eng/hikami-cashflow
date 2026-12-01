@@ -1,4 +1,4 @@
-const CACHE = 'hikami-cashflow-v32';
+const CACHE = 'hikami-cashflow-v33';
 const ASSETS = [
   '/',
   '/index.html',
@@ -28,6 +28,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/version.json') return;
 
   if (e.request.mode === 'navigate') {
     e.respondWith(

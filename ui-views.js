@@ -815,6 +815,13 @@
               </div>
               <button type="button" id="edit-ws-pass-btn" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Atur</button>
             </div>
+            <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800">
+              <div>
+                <p class="text-sm font-semibold text-navy-900 dark:text-white">${t('Pembaruan Aplikasi', 'App Updates')}</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300">${t('Versi terpasang:', 'Installed version:')} <strong>v${typeof APP_VERSION !== 'undefined' ? APP_VERSION : '1.0.33'}</strong> (Build ${typeof APP_BUILD !== 'undefined' ? APP_BUILD : 33})</p>
+              </div>
+              <button type="button" id="check-update-btn" class="glass-btn-3d px-3 py-1.5 rounded-xl bg-skybrand-500 text-white text-xs font-semibold">${t('Cek Pembaruan', 'Check Update')}</button>
+            </div>
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
               <div>
                 <p class="text-sm font-semibold text-navy-900 dark:text-white">Data &amp; Cadangan Pribadi</p>

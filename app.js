@@ -1772,6 +1772,9 @@
       if (document.getElementById('open-cloud-auth-btn')) {
         document.getElementById('open-cloud-auth-btn').onclick = openCloudAuthModal;
       }
+      if (document.getElementById('check-update-btn')) {
+        document.getElementById('check-update-btn').onclick = () => checkAppUpdate(true);
+      }
       if (document.getElementById('save-sb-btn')) {
         document.getElementById('save-sb-btn').onclick = async () => {
           const url = String(document.getElementById('sb-url-input')?.value || '').trim();
@@ -2533,3 +2536,4 @@
       }
     });
     if (state.pinEnabled) openPinOverlay();
+    setTimeout(() => { if (typeof checkAppUpdate === 'function') checkAppUpdate(false); }, 2500);

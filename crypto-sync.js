@@ -1072,6 +1072,83 @@
       }
     }
 
+    const APP_VERSION = '1.0.33';
+    const APP_BUILD = 33;
+    const VERSION_URL = 'https://hikami-cashflow.vercel.app/version.json';
+
+    function openAppUpdateModal(remote) {
+      const isAndroid = Boolean(window.HikamiAndroid || window.location.protocol === 'file:' || /Android/i.test(navigator.userAgent));
+      const dlUrl = remote.apkUrl || 'https://dev.hikami.my.id/downloads/HikamiCashflow-v1.0.0.apk';
+      openModal(`
+        <div class="space-y-3 text-sm">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="p-2 rounded-xl bg-gradient-to-br from-skybrand-400 to-indigo-500 text-white shadow"><i data-lucide="download-cloud" class="w-5 h-5"></i></span>
+              <div>
+                <h3 class="text-base font-bold text-navy-900 dark:text-white">Pembaruan Tersedia (v${escapeHtml(remote.version || '')})</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Versi terpasang: v${APP_VERSION} (Build ${APP_BUILD})</p>
+              </div>
+            </div>
+            <button type="button" id="upd-close-x" aria-label="Tutup" class="glass-btn-3d w-8 h-8 rounded-full bg-skybrand-400 text-white flex items-center justify-center shadow-md shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <div class="p-3 rounded-2xl bg-skybrand-50/80 dark:bg-sky-950/40 border border-skybrand-200/70 dark:border-sky-800/50 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+            <strong>Apa yang baru:</strong><br/>${escapeHtml(remote.notes || 'Peningkatan performa, fitur baru & perbaikan bug.')}
+          </div>
+          <div class="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" id="upd-later-btn" class="glass-pill-3d px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200">Nanti Saja</button>
+            <button type="button" id="upd-now-btn" class="glass-btn-3d px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-bold inline-flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i><span>${isAndroid ? 'Download Update APK' : 'Perbarui Sekarang'}</span>
+            </button>
+          </div>
+        </div>
+      `);
+      document.getElementById('upd-close-x').onclick = closeModal;
+      document.getElementById('upd-later-btn').onclick = () => {
+        try { localStorage.setItem('hc_dismissed_update_build', String(remote.build || '')); } catch (e) { console.warn('[HikamiCashflow]', e); }
+        closeModal();
+      };
+      document.getElementById('upd-now-btn').onclick = async () => {
+        closeModal();
+        if (isAndroid) {
+          window.open(dlUrl, '_blank', 'noopener,noreferrer');
+          showToast('Mengunduh APK versi terbaru...');
+        } else {
+          try {
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map(k => caches.delete(k)));
+            }
+          } catch (e) { console.warn('[HikamiCashflow]', e); }
+          window.location.reload();
+        }
+      };
+    }
+
+    async function checkAppUpdate(manual = false) {
+      if (!navigator.onLine) {
+        if (manual) showToast('Tidak ada koneksi internet untuk cek pembaruan', 'error');
+        return;
+      }
+      try {
+        const res = await fetch(VERSION_URL + '?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const remote = await res.json();
+        const remoteBuild = Number(remote?.build || 0);
+        if (remoteBuild > APP_BUILD) {
+          let dismissed = '';
+          try { dismissed = localStorage.getItem('hc_dismissed_update_build') || ''; } catch (e) { console.warn('[HikamiCashflow]', e); }
+          if (manual || dismissed !== String(remoteBuild)) {
+            openAppUpdateModal(remote);
+          }
+        } else if (manual) {
+          showToast(`Aplikasi sudah versi terbaru (v${APP_VERSION})!`);
+        }
+      } catch (e) {
+        console.warn('[HikamiCashflow] checkAppUpdate:', e);
+        if (manual) showToast('Gagal memeriksa pembaruan. Coba lagi nanti.', 'error');
+      }
+    }
+
     // ==================== UTILITIES ====================
     function formatRp(amount) {
       if (state.privacyMode) return 'Rp •••••••';
