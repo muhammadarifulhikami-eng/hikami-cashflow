@@ -926,6 +926,7 @@
     }
 
     function openCloudAuthModal(editMode = false) {
+      const isEdit = editMode === true;
       if (!sbUser) {
         showAuthOverlay('login');
         return;
@@ -938,7 +939,7 @@
 
       openModal(`
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold text-navy-900 dark:text-white">${editMode ? 'Edit Profil' : 'Profil &amp; Keamanan Akun'}</h3>
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">${isEdit ? 'Edit Profil' : 'Profil &amp; Keamanan Akun'}</h3>
           <button type="button" id="cl-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
         </div>
 
@@ -957,7 +958,7 @@
           </div>
         </div>
 
-        ${editMode ? `
+        ${isEdit ? `
           <form id="cl-profile-form" class="space-y-2.5 text-xs mb-3">
             <button type="button" id="cl-pick-avatar-btn" class="glass-pill-3d w-full py-2 px-3 rounded-xl text-xs font-bold text-navy-900 dark:text-white flex items-center justify-center gap-2">
               <i data-lucide="sparkles" class="w-4 h-4 text-skybrand-500"></i>
