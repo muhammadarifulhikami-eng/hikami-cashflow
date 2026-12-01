@@ -424,7 +424,9 @@
       'Bisnis': 'Business', 'Bisnis & Usaha': 'Business & Ventures',
       'Tagihan': 'Bills', 'Hutang': 'Debts', 'Piutang': 'Receivables',
       'Laporan': 'Reports', 'Pengaturan': 'Settings', 'Akun': 'Accounts',
-      'Aset': 'Assets', 'Tabungan': 'Savings', 'Profil': 'Profile'
+      'Aset': 'Assets', 'Tabungan': 'Savings', 'Profil': 'Profile',
+      '+ Buat Baru': '+ Create New',
+      'Tempel ID Kas Bersama dari pasangan...': 'Paste Partner\'s Shared Cash ID...'
     };
 
     const TR_SKIP_RE = /^(Hikami(\s+Cashflow)?|©\s*HIKAMI-DEV.*|HIKAMI-DEV|Light|Dark|ID|EN|Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS|BCA|BRI|BNI|Mandiri|GoPay|OVO|Dana|QRIS|ShopeePay|AI Smart Input.*)$/i;

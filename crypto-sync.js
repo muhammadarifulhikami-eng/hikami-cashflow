@@ -818,34 +818,42 @@
       if (!cleanName) return showToast('Nama workspace tidak boleh kosong', 'error');
       try {
         showToast('Membuat workspace "' + cleanName + '"...');
-        const { data: wsRow, error: wsErr } = await sbClient
-          .from('workspaces')
-          .insert({ name: cleanName, owner_id: sbUser.id })
-          .select('id, name')
-          .single();
-        if (wsErr || !wsRow) {
-          return showToast('Gagal membuat workspace: ' + (wsErr?.message || 'Periksa izin akun atau koneksi.'), 'error');
-        }
-        const userEmail = String(sbUser.email || '').toLowerCase();
-        const userName = sbUser.user_metadata?.full_name || userEmail.split('@')[0] || 'Pemilik';
-        const { error: memErr } = await sbClient.from('workspace_members').insert({
-          workspace_id: wsRow.id,
-          user_id: sbUser.id,
-          email: userEmail,
-          name: userName,
-          access: 'Penuh',
-          status: 'active'
-        });
-        if (memErr) {
-          return showToast('Gagal menambahkan anggota workspace: ' + memErr.message, 'error');
-        }
-        const { error: stErr } = await sbClient.from('workspace_states').insert({
-          workspace_id: wsRow.id,
-          state_json: {},
-          updated_by: sbUser.id
-        });
-        if (stErr) {
-          return showToast('Gagal inisialisasi data workspace: ' + stErr.message, 'error');
+        let newWsId = null;
+        // Coba RPC create_workspace terlebih dahulu (aman & atomik)
+        const { data: rpcWsId, error: rpcErr } = await sbClient.rpc('create_workspace', { ws_name: cleanName });
+        if (!rpcErr && rpcWsId) {
+          newWsId = rpcWsId;
+        } else {
+          const { data: wsRow, error: wsErr } = await sbClient
+            .from('workspaces')
+            .insert({ name: cleanName, owner_id: sbUser.id })
+            .select('id, name')
+            .single();
+          if (wsErr || !wsRow) {
+            return showToast('Gagal membuat workspace: ' + (wsErr?.message || rpcErr?.message || 'Periksa izin akun atau koneksi.'), 'error');
+          }
+          newWsId = wsRow.id;
+          const userEmail = String(sbUser.email || '').toLowerCase();
+          const userName = sbUser.user_metadata?.full_name || userEmail.split('@')[0] || 'Pemilik';
+          const { error: memErr } = await sbClient.from('workspace_members').insert({
+            workspace_id: newWsId,
+            user_id: sbUser.id,
+            email: userEmail,
+            name: userName,
+            access: 'Penuh',
+            status: 'active'
+          });
+          if (memErr) {
+            return showToast('Gagal menambahkan anggota workspace: ' + memErr.message, 'error');
+          }
+          const { error: stErr } = await sbClient.from('workspace_states').insert({
+            workspace_id: newWsId,
+            state_json: {},
+            updated_by: sbUser.id
+          });
+          if (stErr) {
+            return showToast('Gagal inisialisasi data workspace: ' + stErr.message, 'error');
+          }
         }
         // Reset local financial arrays for fresh workspace
         const keepLocal = {
@@ -853,9 +861,9 @@
           pinEnabled: state.pinEnabled, pinHash: state.pinHash, pinSalt: state.pinSalt, pinLength: state.pinLength,
           supabaseUrl: state.supabaseUrl, supabaseKey: state.supabaseKey
         };
-        state = { ...structuredClone(DEFAULT_STATE), ...keepLocal, workspaceId: wsRow.id, cloudEmail: sbUser.email || '' };
+        state = { ...structuredClone(DEFAULT_STATE), ...keepLocal, workspaceId: newWsId, cloudEmail: sbUser.email || '' };
         saveState(true);
-        await switchWorkspace(wsRow.id);
+        await switchWorkspace(newWsId);
         showToast('Workspace "' + cleanName + '" berhasil dibuat!');
       } catch (err) {
         showToast('Gagal membuat workspace: ' + (err?.message || 'Terjadi kesalahan jaringan'), 'error');
@@ -1088,8 +1096,8 @@
       }
     }
 
-    const APP_VERSION = '1.0.40';
-    const APP_BUILD = 40;
+    const APP_VERSION = '1.0.41';
+    const APP_BUILD = 41;
     const VERSION_URL = 'https://hikami-cashflow.vercel.app/version.json';
 
     function openAppUpdateModal(remote) {

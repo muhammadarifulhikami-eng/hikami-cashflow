@@ -188,6 +188,40 @@ begin
 end;
 $$;
 
+-- RPC aman: buat workspace baru sekaligus daftarkan pembuatnya sebagai anggota Penuh & inisialisasi state
+create or replace function public.create_workspace(ws_name text)
+returns uuid
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_email text := lower(coalesce(auth.jwt() ->> 'email', ''));
+  v_name text := coalesce(nullif(trim(auth.jwt() -> 'user_metadata' ->> 'full_name'), ''), split_part(v_email, '@', 1), 'Pemilik');
+  v_ws_name text := coalesce(nullif(trim(ws_name), ''), 'Workspace Baru');
+  v_ws_id uuid;
+begin
+  if v_uid is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  insert into public.workspaces (name, owner_id)
+  values (v_ws_name, v_uid)
+  returning id into v_ws_id;
+
+  insert into public.workspace_members (workspace_id, user_id, email, name, access, status)
+  values (v_ws_id, v_uid, v_email, v_name, 'Penuh', 'active')
+  on conflict (workspace_id, email) do update
+    set user_id = v_uid, status = 'active', access = 'Penuh';
+
+  insert into public.workspace_states (workspace_id, state_json, updated_by)
+  values (v_ws_id, '{}'::jsonb, v_uid)
+  on conflict (workspace_id) do nothing;
+
+  return v_ws_id;
+end;
+$$;
+
 -- RLS Policies: workspaces
 drop policy if exists "ws_select" on public.workspaces;
 create policy "ws_select" on public.workspaces
