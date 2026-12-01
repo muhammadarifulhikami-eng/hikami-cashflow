@@ -416,7 +416,11 @@
       'Menabung': 'Savings', 'Penuh': 'Full', 'Pemilik': 'Owner',
       'Tidak ada transaksi': 'No transactions yet',
       'Belum ada data': 'No data yet',
-      'Cetak PDF': 'Print PDF', 'Ringkasan': 'Summary', 'Bulan': 'Month'
+      'Cetak PDF': 'Print PDF', 'Ringkasan': 'Summary', 'Bulan': 'Month',
+      'Alokasi Investasi': 'Investment Allocation', 'Dana Darurat': 'Emergency Fund',
+      'Rasio Cicilan': 'Debt Ratio', 'Hari Ini': 'Today',
+      'Tambah ke Kalender (.ICS)': 'Add to Calendar (.ICS)',
+      'Ketik transaksi... (misal: Makan siang 45rb pakai GoPay)': 'Type transaction... (e.g., Lunch 45rb via GoPay)'
     };
 
     const TR_SKIP_RE = /^(Hikami(\s+Cashflow)?|©\s*HIKAMI-DEV.*|HIKAMI-DEV|Light|Dark|ID|EN|Rp|USD|SGD|IDR|AES-|HTTP|PDF|CSV|XLS|BCA|BRI|BNI|Mandiri|GoPay|OVO|Dana|QRIS|ShopeePay|AI Smart Input.*)$/i;

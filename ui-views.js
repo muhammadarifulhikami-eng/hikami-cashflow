@@ -36,7 +36,7 @@
       enhanceGlassSelects(root);
       enhanceGlassDateInputs(root);
       if (typeof enhanceThousandInputs === 'function') enhanceThousandInputs(root);
-      if (typeof translateDOM === 'function' && state.lang === 'en') translateDOM(document.body);
+      if (typeof translateDOM === 'function') translateDOM(document.body);
       if (window.lucide) lucide.createIcons();
       initChartsForTab(tab);
     }
