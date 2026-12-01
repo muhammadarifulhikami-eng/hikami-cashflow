@@ -303,6 +303,16 @@
       }
       const firstName = sbUser?.user_metadata?.full_name ? String(sbUser.user_metadata.full_name).split(' ')[0] : '';
       if (lbl) lbl.textContent = sbUser ? (firstName || 'Akun') : 'Masuk';
+      const avWrap = document.getElementById('header-cloud-avatar');
+      if (avWrap) {
+        if (sbUser && typeof render3DAvatarSvg === 'function') {
+          const avId = sbUser.user_metadata?.avatar_id || 'm-01';
+          avWrap.innerHTML = render3DAvatarSvg(avId, 'w-5 h-5');
+        } else {
+          avWrap.innerHTML = '<i data-lucide="user-check" class="w-4 h-4 text-skybrand-500"></i>';
+          if (window.lucide) lucide.createIcons();
+        }
+      }
     }
 
     function validateFullName(name) {
@@ -848,82 +858,203 @@
       };
     }
 
-    function openCloudAuthModal() {
+    function openAvatar3DPickerModal(selectedId, onSelect) {
+      let filterGender = 'all';
+      let searchJob = '';
+      const renderGrid = () => {
+        const list = (typeof AVATARS_3D !== 'undefined' ? AVATARS_3D : []).filter(a => {
+          if (filterGender !== 'all' && a.gender !== filterGender) return false;
+          if (searchJob && !a.job.toLowerCase().includes(searchJob.toLowerCase())) return false;
+          return true;
+        });
+        let pop = document.getElementById('hc-avatar-picker-pop');
+        if (!pop) {
+          pop = document.createElement('div');
+          pop.id = 'hc-avatar-picker-pop';
+          pop.className = 'fixed inset-0 z-[75] bg-navy-950/65 backdrop-blur-md flex items-center justify-center p-4';
+          document.body.appendChild(pop);
+        }
+        pop.innerHTML = `
+          <div class="glass-surface bg-white/90 dark:bg-navy-900/90 border border-white/70 dark:border-white/15 rounded-3xl shadow-2xl max-w-lg w-full p-5 space-y-3 text-navy-900 dark:text-white max-h-[85vh] flex flex-col">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-bold">Pilih Avatar 3D (100 Karakter)</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">50 Karakter Pria &amp; 50 Karakter Wanita dengan beragam profesi</p>
+              </div>
+              <button type="button" id="avp-close" class="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-navy-800 border border-slate-200/60 dark:border-white/10 text-[11px] font-bold">
+                <button type="button" data-av-g="all" class="px-2.5 py-1 rounded-lg ${filterGender === 'all' ? 'bg-skybrand-500 text-white' : 'text-slate-600 dark:text-slate-300'}">Semua (100)</button>
+                <button type="button" data-av-g="male" class="px-2.5 py-1 rounded-lg ${filterGender === 'male' ? 'bg-skybrand-500 text-white' : 'text-slate-600 dark:text-slate-300'}">Pria (50)</button>
+                <button type="button" data-av-g="female" class="px-2.5 py-1 rounded-lg ${filterGender === 'female' ? 'bg-skybrand-500 text-white' : 'text-slate-600 dark:text-slate-300'}">Wanita (50)</button>
+              </div>
+              <input id="avp-search" type="text" value="${escapeHtml(searchJob)}" placeholder="Cari profesi (misal: Dokter, Pilot...)" class="flex-1 min-w-[140px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white/80 dark:bg-navy-800/80 text-xs" />
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 overflow-y-auto pr-1 py-1 flex-1">
+              ${list.map(a => `
+                <button type="button" data-pick-av="${a.id}" class="glass-pill-3d p-2 rounded-2xl flex flex-col items-center text-center gap-1.5 transition ${a.id === selectedId ? 'ring-2 ring-skybrand-500 bg-skybrand-500/15' : ''}">
+                  ${render3DAvatarSvg(a, 'w-14 h-14')}
+                  <span class="text-[10px] font-semibold leading-tight line-clamp-2">${escapeHtml(a.job)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons();
+        pop.onclick = (e) => { if (e.target === pop) pop.remove(); };
+        pop.querySelector('#avp-close').onclick = () => pop.remove();
+        pop.querySelectorAll('[data-av-g]').forEach(b => {
+          b.onclick = () => { filterGender = b.dataset.avG; renderGrid(); };
+        });
+        const sInp = pop.querySelector('#avp-search');
+        sInp.oninput = (e) => {
+          searchJob = e.target.value;
+          renderGrid();
+          const newInp = document.getElementById('avp-search');
+          if (newInp) { newInp.focus(); newInp.setSelectionRange(newInp.value.length, newInp.value.length); }
+        };
+        pop.querySelectorAll('[data-pick-av]').forEach(b => {
+          b.onclick = () => {
+            const chosen = getAvatarById(b.dataset.pickAv);
+            pop.remove();
+            onSelect(chosen);
+          };
+        });
+      };
+      renderGrid();
+    }
+
+    function openCloudAuthModal(editMode = false) {
       if (!sbUser) {
         showAuthOverlay('login');
         return;
       }
       const fullName = sbUser.user_metadata?.full_name || '-';
       const phone = sbUser.user_metadata?.phone || '-';
+      let draftAvatarId = sbUser.user_metadata?.avatar_id || 'm-01';
+      const draftAv = typeof getAvatarById === 'function' ? getAvatarById(draftAvatarId) : null;
+      const jobTitle = sbUser.user_metadata?.job_title || (draftAv ? draftAv.job : 'Pengguna Hikami');
+
       openModal(`
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-base font-bold text-navy-900 dark:text-white">Akun &amp; Keamanan</h3>
+          <h3 class="text-base font-bold text-navy-900 dark:text-white">${editMode ? 'Edit Profil' : 'Profil &amp; Keamanan Akun'}</h3>
           <button type="button" id="cl-close-x" class="text-slate-400 hover:text-navy-900 dark:hover:text-white text-lg leading-none">&times;</button>
         </div>
+
         <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-gradient-to-r from-skybrand-500/15 via-indigo-500/10 to-cyan-500/15 border border-skybrand-300/40 dark:border-white/15 mb-3">
-          <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-skybrand-400 to-indigo-600 text-white font-extrabold text-lg flex items-center justify-center shadow-lg shrink-0">
-            ${escapeHtml((fullName || sbUser.email || 'H').charAt(0).toUpperCase())}
+          <div id="cl-avatar-preview" class="shrink-0">
+            ${typeof render3DAvatarSvg === 'function' ? render3DAvatarSvg(draftAvatarId, 'w-16 h-16') : ''}
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-bold text-navy-900 dark:text-white truncate">${escapeHtml(fullName)}</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(sbUser.email)}</p>
+            <p class="text-xs font-semibold text-skybrand-600 dark:text-skybrand-300 truncate">${escapeHtml(jobTitle)}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(sbUser.email)}</p>
             <div class="flex flex-wrap items-center gap-1.5 mt-1">
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">AES-256-GCM</span>
               <span class="px-2 py-0.5 rounded-full bg-skybrand-500/15 text-skybrand-700 dark:text-skybrand-300 text-[10px] font-bold">${escapeHtml(currentWorkspaceName)} · ${escapeHtml(sbRole)}</span>
             </div>
           </div>
         </div>
-        <form id="cl-profile-form" class="space-y-2.5 text-xs mb-4">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label class="text-[11px] text-slate-500 dark:text-slate-400">Nama Tampilan</label>
-              <input name="fullName" type="text" value="${escapeHtml(fullName)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800/80 font-semibold" />
+
+        ${editMode ? `
+          <form id="cl-profile-form" class="space-y-2.5 text-xs mb-3">
+            <button type="button" id="cl-pick-avatar-btn" class="glass-pill-3d w-full py-2 px-3 rounded-xl text-xs font-bold text-navy-900 dark:text-white flex items-center justify-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-skybrand-500"></i>
+              <span>Pilih Avatar 3D (100 Karakter Pria &amp; Wanita)</span>
+            </button>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-slate-500 dark:text-slate-400">Nama Tampilan</label>
+                <input name="fullName" type="text" value="${escapeHtml(fullName)}" required class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-navy-800/80 font-semibold" />
+              </div>
+              <div>
+                <label class="text-[11px] text-slate-500 dark:text-slate-400">Pekerjaan / Profesi</label>
+                <input id="cl-job-input" name="jobTitle" type="text" value="${escapeHtml(jobTitle)}" class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-navy-800/80" />
+              </div>
             </div>
             <div>
               <label class="text-[11px] text-slate-500 dark:text-slate-400">No. WhatsApp</label>
-              <input name="phone" type="text" value="${escapeHtml(phone === '-' ? '' : phone)}" placeholder="0812..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-navy-800/80" />
+              <input name="phone" type="text" value="${escapeHtml(phone === '-' ? '' : phone)}" placeholder="0812..." class="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-navy-800/80" />
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" id="cl-cancel-edit" class="glass-pill-3d px-4 py-2 rounded-xl text-xs font-semibold">Batal</button>
+              <button type="submit" class="glass-btn-3d px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-bold">Simpan Profil</button>
+            </div>
+          </form>
+        ` : `
+          <div class="p-3 rounded-2xl bg-white/50 dark:bg-white/5 border border-slate-200/60 dark:border-white/10 text-xs space-y-1.5 mb-4">
+            <div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">Profesi</span><strong class="text-navy-900 dark:text-white">${escapeHtml(jobTitle)}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500 dark:text-slate-400">No. WhatsApp</span><strong class="text-navy-900 dark:text-white">${escapeHtml(phone)}</strong></div>
+          </div>
+          <div class="flex flex-wrap justify-between gap-2">
+            <button type="button" id="cl-edit-btn" class="glass-btn-3d px-4 py-2 rounded-xl bg-skybrand-500 text-white text-xs font-bold inline-flex items-center gap-1.5">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i><span>Edit Profil</span>
+            </button>
+            <div class="flex gap-2">
+              <button type="button" id="cl-sync-now" class="glass-pill-3d px-3.5 py-2 rounded-xl text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sinkronkan</button>
+              <button type="button" id="cl-logout" class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm">Keluar</button>
             </div>
           </div>
-          <button type="submit" class="glass-pill-3d w-full py-2 rounded-xl text-xs font-bold text-skybrand-700 dark:text-skybrand-300">Simpan Profil</button>
-        </form>
-        <div class="flex justify-end gap-2">
-          <button type="button" id="cl-sync-now" class="glass-pill-3d px-4 py-2 rounded-xl text-skybrand-600 dark:text-skybrand-400 text-xs font-semibold">Sinkronkan</button>
-          <button type="button" id="cl-logout" class="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold shadow-sm">Keluar</button>
-        </div>
+        `}
       `);
       document.getElementById('cl-close-x').onclick = closeModal;
+      if (document.getElementById('cl-edit-btn')) {
+        document.getElementById('cl-edit-btn').onclick = () => openCloudAuthModal(true);
+      }
+      if (document.getElementById('cl-cancel-edit')) {
+        document.getElementById('cl-cancel-edit').onclick = () => openCloudAuthModal(false);
+      }
+      if (document.getElementById('cl-pick-avatar-btn')) {
+        document.getElementById('cl-pick-avatar-btn').onclick = () => {
+          openAvatar3DPickerModal(draftAvatarId, (chosen) => {
+            draftAvatarId = chosen.id;
+            const prevEl = document.getElementById('cl-avatar-preview');
+            if (prevEl) prevEl.innerHTML = render3DAvatarSvg(chosen, 'w-16 h-16');
+            const jobInp = document.getElementById('cl-job-input');
+            if (jobInp) jobInp.value = chosen.job;
+          });
+        };
+      }
       if (document.getElementById('cl-profile-form')) {
         document.getElementById('cl-profile-form').onsubmit = async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           const newName = String(fd.get('fullName') || '').trim();
           const newPhone = String(fd.get('phone') || '').trim();
+          const newJob = String(fd.get('jobTitle') || '').trim();
           if (newName.length < 3) return showToast('Nama minimal 3 karakter', 'error');
-          const { data, error } = await sbClient.auth.updateUser({ data: { full_name: newName, phone: newPhone || '-' } });
+          const { data, error } = await sbClient.auth.updateUser({
+            data: { full_name: newName, phone: newPhone || '-', avatar_id: draftAvatarId, job_title: newJob || 'Pengguna Hikami' }
+          });
           if (error) return showToast('Gagal update profil: ' + error.message, 'error');
           if (data?.user) sbUser = data.user;
           updateCloudBadge();
-          closeModal();
-          showToast('Profil berhasil diperbarui');
+          showToast('Profil & Avatar 3D berhasil disimpan!');
+          openCloudAuthModal(false);
           render();
         };
       }
-      document.getElementById('cl-sync-now').onclick = async () => { await syncWorkspaceFromCloud(); closeModal(); showToast('Data tersinkronisasi'); };
-      document.getElementById('cl-logout').onclick = async () => {
-        if (sbChannel && sbClient) { try { sbClient.removeChannel(sbChannel); } catch (e) { console.warn('[HikamiCashflow]', e); } sbChannel = null; }
-        if (sbClient) await sbClient.auth.signOut();
-        sbUser = null;
-        try {
-          sessionStorage.removeItem('hc_guest');
-          localStorage.removeItem(STORAGE_KEY);
-        } catch (e) { console.warn('[HikamiCashflow]', e); }
-        resetInMemoryState();
-        updateCloudBadge();
-        closeModal();
-        showToast('Berhasil keluar — data perangkat dikunci');
-        render();
-        showAuthOverlay('login');
-      };
+      if (document.getElementById('cl-sync-now')) {
+        document.getElementById('cl-sync-now').onclick = async () => { await syncWorkspaceFromCloud(); closeModal(); showToast('Data tersinkronisasi'); };
+      }
+      if (document.getElementById('cl-logout')) {
+        document.getElementById('cl-logout').onclick = async () => {
+          if (sbChannel && sbClient) { try { sbClient.removeChannel(sbChannel); } catch (e) { console.warn('[HikamiCashflow]', e); } sbChannel = null; }
+          if (sbClient) await sbClient.auth.signOut();
+          sbUser = null;
+          try {
+            sessionStorage.removeItem('hc_guest');
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (e) { console.warn('[HikamiCashflow]', e); }
+          resetInMemoryState();
+          updateCloudBadge();
+          closeModal();
+          showToast('Berhasil keluar — data perangkat dikunci');
+          render();
+          showAuthOverlay('login');
+        };
+      }
     }
 
     // ==================== UTILITIES ====================

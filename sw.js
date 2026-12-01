@@ -1,8 +1,9 @@
-const CACHE = 'hikami-cashflow-v23';
+const CACHE = 'hikami-cashflow-v24';
 const ASSETS = [
   '/',
   '/index.html',
   '/app.css',
+  '/avatars-3d.js',
   '/crypto-sync.js',
   '/ui-views.js',
   '/app.js',
